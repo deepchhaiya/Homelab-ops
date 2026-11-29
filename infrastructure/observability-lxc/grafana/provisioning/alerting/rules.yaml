@@ -131,6 +131,95 @@ groups:
           summary: '[sev {{ $labels.alert_severity }}] {{ $labels.alert_signature }} from {{ $labels.src_ip }} -> port {{ $labels.dest_port }} ({{ $values.A }} hits / 5m)'
           dashboardUid: opnsense-suricata
 
+      # --- CrowdSec is blocking a LAN/WireGuard host (2026-11-28 self-ban of NPM+HA) ---
+      # os-crowdsec's floating rules also apply on bridge0, so a ban on a LAN IP cuts it off
+      # from everything. Matched via filterlog tracker ids (Firewall > Log Files rule link):
+      #   855c2284... = block FROM a banned IP, 25c0821e... = block TO a banned IP.
+      # The "TO" side needs a LAN source too, so WAN scanners NATed to NPM don't count.
+      # Should never fire while the `homelab` LAPI allowlist exists. If it does: run
+      # `cscli decisions list` + `cscli alerts list --ip <ip> -a` on OPNsense. If the
+      # plugin is reinstalled and the trackers change, update them here.
+      - uid: crowdsec-lan-ip-banned
+        title: CrowdSec blocking a LAN host
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: OK
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: loki
+            model:
+              datasource:
+                type: loki
+                uid: loki
+              expr: 'sum by (lan_ip) (count_over_time({job="opnsense", program="filterlog"} | (tracker="855c22845f898770b30860cbb6f9867a" and src_ip=~"192\\.168\\.(4|100)\\..+") or (tracker="25c0821e164c70fbfaf7d11a78154b83" and dst_ip=~"192\\.168\\.(4|100)\\..+" and src_ip=~"192\\.168\\.(4|100)\\..+") | label_format lan_ip=`{{ if eq .tracker "855c22845f898770b30860cbb6f9867a" }}{{ .src_ip }}{{ else }}{{ .dst_ip }}{{ end }}` [5m]))'
+              queryType: instant
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+              refId: C
+        labels:
+          severity: critical
+          category: security
+          source: crowdsec
+        annotations:
+          summary: 'CrowdSec is blocking LAN host {{ $labels.lan_ip }} ({{ $values.A }} packets dropped / 5m). Check `cscli decisions list` on OPNsense; the homelab allowlist should prevent this.'
+          dashboardUid: opnsense-firewall
+
+      # --- A LAN/WireGuard host is port-scanning (what pf-scan-multi_ports looks for) ---
+      # LAN IPs are allowlisted in CrowdSec, so it no longer bans or reports them; this rule
+      # keeps that visibility. Counts distinct destination ports of BLOCKED TCP SYNs
+      # (new connection attempts) from one LAN source in 5 min. SYN-only on purpose: the
+      # 2026-11-28 false positive was out-of-state reply packets (PA/FA) from NPM to a
+      # just-banned scanner, which are not a scan. CrowdSec's own block rules are excluded
+      # so a ban (rule above) doesn't double-fire here.
+      - uid: lan-host-port-scan
+        title: LAN host port scan
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: OK
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: loki
+            model:
+              datasource:
+                type: loki
+                uid: loki
+              expr: 'count by (src_ip) (sum by (src_ip, dst_port) (count_over_time({job="opnsense", program="filterlog"} | action="block" | src_ip=~"192\\.168\\.(4|100)\\..+" | tracker!~"855c22845f898770b30860cbb6f9867a|25c0821e164c70fbfaf7d11a78154b83" |~ ",[0-9]+,[0-9]+,[0-9]+,S," [5m])))'
+              queryType: instant
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [14]
+              refId: C
+        labels:
+          severity: warning
+          category: security
+          source: crowdsec
+        annotations:
+          summary: 'LAN host {{ $labels.src_ip }} had blocked connection attempts to {{ $values.A }} distinct ports in 5 min (possible scan or compromised device).'
+          dashboardUid: opnsense-firewall
+
   # --- Kubernetes (kube-state-metrics + node-exporter via vmagent -> VictoriaMetrics) ---
   # Sleeping WOL workers are cordoned (kube_node_spec_unschedulable == 1); every rule that
   # could trip on them excludes those nodes. noDataState=OK: "nothing matched" is healthy.
