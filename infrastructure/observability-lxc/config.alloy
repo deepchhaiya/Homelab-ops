@@ -29,6 +29,15 @@ loki.source.syslog "network" {
     use_incoming_timestamp = true
     max_message_length     = 32768   // Suricata EVE JSON blows past the 8192 default
   }
+  // Same port over UDP (compose publishes 1514/udp too), same labels and relabel rules.
+  listener {
+    address                = "0.0.0.0:1514"
+    protocol               = "udp"
+    syslog_format          = "rfc5424"
+    labels                 = { job = "opnsense", source = "syslog", host = "opnsense" }
+    use_incoming_timestamp = true
+    max_message_length     = 32768
+  }
   // Must run here, not in a downstream loki.relabel: the source strips every
   // __-prefixed label (incl. __syslog_message_app_name) before forwarding.
   relabel_rules = loki.relabel.opnsense_program.rules
