@@ -38,7 +38,7 @@
         href: http://192.168.4.12:8080
         description: Files, sync & share
     - Immich:
-        icon: immich.svg
+        icon: sh-immich.svg
         href: http://192.168.4.12:2283
         description: Photos & videos (AI)
     - Jellyfin:
@@ -50,12 +50,12 @@
         href: https://chrome.dkghar.duckdns.org
         description: Browser-based desktop
     - Downtify:
-        icon: downtify.svg
+        icon: sh-downtify.svg
         href: http://192.168.4.12:8097
         description: Music Player and Downloader
 - Smart Home & Utilities:
     - Home Assistant:
-        icon: home-assistant.svg
+        icon: sh-home-assistant.svg
         href: http://192.168.4.13:8123
         description: Smart-home hub
     - Vaultwarden:
