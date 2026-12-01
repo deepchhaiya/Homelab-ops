@@ -49,6 +49,10 @@
         icon: mdi-monitor-dashboard
         href: https://chrome.dkghar.duckdns.org
         description: Browser-based desktop
+    - Downtify:
+        icon: downtify.svg
+        href: http://192.168.4.12:8097
+        description: Music Player and Downloader
 - Smart Home & Utilities:
     - Home Assistant:
         icon: home-assistant.svg
