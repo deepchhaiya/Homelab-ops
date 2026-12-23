@@ -158,7 +158,7 @@ type, so the phone can mute or prioritise each type separately:
 - Tokens are Gotify **app** tokens and live in `.env.enc.yaml`. Grafana expands them from
   the container env at provisioning time, so restart grafana after changing them.
 - A new rule needs a `category` label, or it falls through to Infrastructure.
-- Coverage (35 rules, `rules.yaml`):
+- Coverage (37 rules, `rules.yaml`):
   - **kubernetes**: nodes, pods, workloads, OOM, Flux, failed Jobs, kubelet certs, error-log spikes.
   - **network**: gateway down/loss/latency, pf states, services, CPU temp, disk, memory, and
     "OPNsense logs stopped arriving" (catches broken remote syslog).
@@ -170,7 +170,10 @@ type, so the phone can mute or prioritise each type separately:
 - Grafana can't alert about itself. The n8n **Monitoring Watchdog**
   (`kubernetes/apps/n8n/workflows/monitoring-watchdog.json`, on the RPi4) probes Grafana,
   VictoriaMetrics, Loki and Gotify every 5 min and alerts via Gotify, or Gmail if Gotify
-  is the one down. In return, Grafana's *Monitoring exporter down* rule covers `up{job="n8n"}`.
+  is the one down. It also alerts when fewer than 30 active rules are loaded: deleting the
+  Homelab folder in Grafana deletes the provisioned rules until
+  `docker restart grafana`. If the rule count changes a lot, update `MIN_RULES` in the
+  workflow's *Probe failure* node. In return, Grafana's *Monitoring exporter down* rule covers `up{job="n8n"}`.
 - Loki's `/ready` can stay 503 ("waiting for 15s after being ready") while Loki works.
   Probe `/loki/api/v1/labels` instead.
 - Gotify retention for these apps (90 d) is set in `../home-ops-lxc/gotify/prune.py`.
