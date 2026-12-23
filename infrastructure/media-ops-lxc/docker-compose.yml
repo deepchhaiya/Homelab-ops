@@ -5,7 +5,7 @@ networks:
 services:
   # Grafana Alloy — ships this LXC's Docker container logs to central Loki on CT405.
   alloy:
-    image: grafana/alloy:v1.22.0
+    image: grafana/alloy:v1.23.0
     container_name: alloy
     # Only offer stable vX.Y.Z tags (skip rc/beta).
     labels:
@@ -148,6 +148,10 @@ services:
     # it surface the next major tag instead of every point-release tag.
     image: nextcloud:35-apache
     container_name: nextcloud
+    ulimits:
+      # No core dumps: Collabora crashes left 22 GB of them in custom_apps (2026-12-19).
+      # The crashes themselves are fixed by tmpfiles.d/collabora.conf.
+      core: 0
     labels:
       - wud.watch.digest=true
       - wud.tag.include=^\d+-apache$
@@ -338,7 +342,12 @@ services:
   # PRIVATE BROWSER DESKTOP (Webtop)
   # ============================================================
   webtop:
-    image: lscr.io/linuxserver/webtop:latest
+    # PINNED, not :latest. On 2026-12-23 :latest moved from Alpine/XFCE/Chromium (ls328) to
+    # Ubuntu 26.04/labwc/Google Chrome (ls336). Chrome started with an empty profile, so all
+    # data looked lost (it was still in /config/.config/chromium), and the musl-built Claude
+    # CLI in /config/.local stopped running. Before moving off ls328: back up /config, migrate
+    # the Chromium profile, reinstall the CLI for glibc and retest the init script.
+    image: lscr.io/linuxserver/webtop:9820f44f-ls328
     container_name: webtop
     # Fixed hostname: Chromium's profile lock is "<hostname>-<pid>". With the default
     # (container ID) every recreate looks like "another computer" and Chromium refuses
