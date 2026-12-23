@@ -1,7 +1,7 @@
 services:
   # Grafana Alloy — ships this LXC's Docker container logs to central Loki on CT405.
   alloy:
-    image: grafana/alloy:v1.22.0
+    image: grafana/alloy:v1.23.0
     container_name: alloy
     # Only offer stable vX.Y.Z tags (skip rc/beta).
     labels:
@@ -58,7 +58,7 @@ services:
     restart: unless-stopped
 
   gotify:
-    image: gotify/server:3.1.1
+    image: gotify/server:3.2.0
     container_name: gotify
     labels:
       - wud.tag.include=^\d+\.\d+\.\d+$$
@@ -120,7 +120,7 @@ services:
   #   restart: unless-stopped
 
   vaultwarden:
-    image: vaultwarden/server:1.37.5
+    image: vaultwarden/server:1.38.0
     container_name: vaultwarden
     # WUD does not auto-watch digests for Docker Hub :latest images (only ghcr),
     # so it silently missed the 1.36->1.37 update. Force digest watching so WUD
@@ -150,7 +150,7 @@ services:
     restart: unless-stopped
 
   obsidian-livesync:
-    image: couchdb:3.5.3
+    image: couchdb:3.5.4
     container_name: obsidian-livesync
     labels:
       - wud.tag.include=^\d+\.\d+\.\d+$$

@@ -27,7 +27,7 @@ services:
           memory: 1024M
 
   loki:
-    image: grafana/loki:3.7.10
+    image: grafana/loki:3.7.11
     container_name: loki
     restart: unless-stopped
     user: "0"   # custom data path /data/loki isn't pre-owned in the image; run as root to write it
@@ -43,7 +43,7 @@ services:
           memory: 1536M
 
   grafana:
-    image: grafana/grafana:13.2.6
+    image: grafana/grafana:13.4.1
     container_name: grafana
     restart: unless-stopped
     ports:
@@ -91,7 +91,7 @@ services:
       - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
 
   alloy:
-    image: grafana/alloy:v1.22.0
+    image: grafana/alloy:v1.23.0
     container_name: alloy
     restart: unless-stopped
     user: root   # needs to read /var/run/docker.sock (root:docker, mode 660)
@@ -117,7 +117,7 @@ services:
   # Internal-only: VictoriaMetrics scrapes it over the compose network (no published port).
   # API user/key: see README "OPNsense exporter". Key + secret live in .env (SOPS .env.enc.yaml).
   opnsense-exporter:
-    image: ghcr.io/athennamind/opnsense-exporter:0.0.19
+    image: ghcr.io/athennamind/opnsense-exporter:0.0.23
     container_name: opnsense-exporter
     restart: unless-stopped
     command:
