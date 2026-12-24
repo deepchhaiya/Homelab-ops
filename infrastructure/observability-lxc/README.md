@@ -21,14 +21,19 @@ dashboards, and real alerting (alerting/SMART/speedtest come in Tier 2).
 
 ```bash
 # inside CT405
-git clone https://github.com/DeepAchut/Homelab-ops.git
+git clone https://github.com/deepchhaiya/Homelab-ops.git
 cd Homelab-ops/infrastructure/observability-lxc
 cp .env.example .env            # optionally set GRAFANA_ADMIN_PASSWORD (else admin/admin, change on first login)
+bash grafana/provisioning/dashboards/fetch-dashboards.sh   # before the first start: downloads the two gitignored community dashboards
 docker compose up -d
 docker compose ps
 ```
 
 > Data lives in Docker named volumes inside the LXC rootfs (captured by the CT405 vzdump backup). Metrics retention 90d, logs 30d.
+
+> `fetch-dashboards.sh` downloads Node Exporter Full (gnet 1860) and Logs / App (gnet 13639), latest
+> revision, into the provisioned `json` folder. If you skipped it, run it later: Grafana rescans that
+> folder every 30 s, so dashboards need no restart.
 
 ## Scrape targets
 
