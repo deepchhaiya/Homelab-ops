@@ -84,15 +84,16 @@ data:
           cooldown_seconds: 30
 
     # ───────────────────────────────────────────────────────────────────────────
-    # Skills — auto-load from /opt/data/skills/. system-administrator skill is
-    # seeded by the init container; HF community skills are tapped on demand.
+    # Skills — auto-load from /opt/data/skills/. email-bank, lab-read and
+    # web-search are seeded by the init container; HF community skills are tapped on demand.
     # ───────────────────────────────────────────────────────────────────────────
     skills:
       autoload: true
       huggingface_tap:
         enabled: false   # opt-in later, after vetting; not blanket-enable today
-      # Replaced by email-bank: Hermes no longer opens the mailboxes itself.
-      disabled: [himalaya, email-summaries]
+      # himalaya, email-summaries: replaced by email-bank, Hermes no longer opens the mailboxes itself.
+      # system-administrator: replaced by lab-read, which only reads. Listed in case a copy is left.
+      disabled: [himalaya, email-summaries, system-administrator]
 
     # ───────────────────────────────────────────────────────────────────────────
     # MCP servers — external tool providers registered at startup as

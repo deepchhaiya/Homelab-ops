@@ -11,31 +11,28 @@ resources:
   - service.yaml
   - secret.enc.yaml
   - hindsight-mcp-secret.enc.yaml
-  # SKILL.md content is sensitive (lab topology) — encrypted Secret instead of plaintext ConfigMap.
-  - skills/system-administrator/skill-content.enc.yaml
 
-# Scripts stay in a ConfigMap (generic code, no topology leaks beyond what's already in the
-# scripts' own hardcoded defaults — those will be sanitized in a follow-up).
 configMapGenerator:
-  - name: hermes-skill-system-administrator-scripts
-    files:
-      - skills/system-administrator/scripts/k8s_status.py
-      - skills/system-administrator/scripts/service_health.py
-      - skills/system-administrator/scripts/vm_query.py
-      - skills/system-administrator/scripts/loki_query.py
-      - skills/system-administrator/scripts/proxmox_status.py
-      - skills/system-administrator/scripts/beszel_query.py
-      - skills/system-administrator/scripts/grafana_query.py
-      - skills/system-administrator/scripts/searxng_query.py
-      - skills/system-administrator/scripts/ssh_run.py
-      - skills/system-administrator/scripts/ssh_exec.py
-      - skills/system-administrator/scripts/repo_read.py
-      - skills/system-administrator/scripts/git_propose.py
   - name: hermes-skill-email-bank
     files:
       - skills/email-bank/SKILL.md
+  # Read-only lookups only. ssh_run.py and ssh_exec.py in that folder must never be listed here.
+  - name: hermes-skill-lab-read
+    files:
+      - skills/lab-read/SKILL.md
+      - skills/system-administrator/scripts/service_health.py
+      - skills/system-administrator/scripts/vm_query.py
+      - skills/system-administrator/scripts/loki_query.py
+      - skills/system-administrator/scripts/grafana_query.py
+      - skills/system-administrator/scripts/beszel_query.py
+      - skills/system-administrator/scripts/k8s_status.py
+      - skills/system-administrator/scripts/proxmox_status.py
+  - name: hermes-skill-web-search
+    files:
+      - skills/web-search/SKILL.md
+      - skills/web-search/scripts/searxng_query.py
 
 # Don't add a hash suffix — keeps the name stable for the Deployment to reference.
-# Trade-off: rollout doesn't auto-trigger on skill edits; we annotate the Deployment instead.
+# Trade-off: a skill edit alone does not restart the pod; run a rollout restart after it.
 generatorOptions:
   disableNameSuffixHash: true

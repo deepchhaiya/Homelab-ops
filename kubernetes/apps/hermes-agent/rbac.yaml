@@ -7,6 +7,7 @@ metadata:
 ---
 # Read-only across the cluster — Hermes can answer "what pods are running" /
 # "what's the state of hindsight" without ever mutating anything.
+# No secrets, and no configmaps: those can hold app settings, and Hermes also uses the web.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -20,7 +21,6 @@ rules:
       - nodes
       - namespaces
       - events
-      - configmaps
       - persistentvolumeclaims
       - persistentvolumes
     verbs: ["get", "list", "watch"]

@@ -23,7 +23,8 @@ spec:
         tier: ai-worker
 
       initContainers:
-        # Runs at every pod start: overwrites config.yaml and the skill files from the repo.
+        # Runs at every pod start: overwrites config.yaml and the skill files from the repo, and
+        # removes the old admin skill (with its SSH scripts) and SSH key that earlier versions copied to the volume.
         - name: seed
           image: busybox:1.37
           imagePullPolicy: IfNotPresent
@@ -32,8 +33,9 @@ spec:
             - |
               set -eu
               echo "→ seeding /opt/data"
-              mkdir -p /opt/data/skills/system-administrator/scripts
-              mkdir -p /opt/data/skills/system-administrator/references
+
+              rm -rf /opt/data/skills/system-administrator /opt/data/.ssh
+              echo "  old homelab admin skill and SSH key removed"
 
               # Config: always overwrite so GitOps edits propagate on rollout.
               # Trade-off: Hermes' own runtime mutations (/model switches) are lost on rollout.
@@ -42,35 +44,24 @@ spec:
               cp /seed-config/config.yaml /opt/data/config.yaml
               echo "  config.yaml synced"
 
-              # Skill: always sync (so manifest changes propagate on rollout)
-              cp /seed-skill/SKILL.md /opt/data/skills/system-administrator/SKILL.md
-              for s in /seed-skill-scripts/*.py; do
-                cp "$s" /opt/data/skills/system-administrator/scripts/
-              done
-              chmod +x /opt/data/skills/system-administrator/scripts/*.py
-              echo "  system-administrator skill synced"
+              # Skills: always sync (so manifest changes propagate on rollout)
+              # lab-read is emptied first, so a script dropped from the repo also leaves the volume.
+              rm -rf /opt/data/skills/lab-read
+              mkdir -p /opt/data/skills/lab-read/scripts
+              cp /seed-skill-lab-read/SKILL.md /opt/data/skills/lab-read/
+              cp /seed-skill-lab-read/*.py /opt/data/skills/lab-read/scripts/
+              chmod +x /opt/data/skills/lab-read/scripts/*.py
+              echo "  lab-read skill synced"
+
+              mkdir -p /opt/data/skills/web-search/scripts
+              cp /seed-skill-web-search/SKILL.md /opt/data/skills/web-search/
+              cp /seed-skill-web-search/searxng_query.py /opt/data/skills/web-search/scripts/
+              chmod +x /opt/data/skills/web-search/scripts/searxng_query.py
+              echo "  web-search skill synced"
 
               mkdir -p /opt/data/skills/email-bank
               cp /seed-skill-email-bank/SKILL.md /opt/data/skills/email-bank/
               echo "  email-bank skill synced"
-
-              # SSH key for admin v2 (ssh_run / ssh_exec):
-              # Hermes drops to UID 10000 at runtime, so the Secret-mounted
-              # key at /etc/hermes-ssh/id_ed25519 (root-owned 0400) is unreadable.
-              # Copy it to the PVC, chmod 0400, chown to the runtime UID.
-              if [ -f /etc/hermes-ssh/id_ed25519 ]; then
-                mkdir -p /opt/data/.ssh
-                cp /etc/hermes-ssh/id_ed25519 /opt/data/.ssh/id_ed25519
-                chmod 0700 /opt/data/.ssh
-                chmod 0400 /opt/data/.ssh/id_ed25519
-                chown -R 10000:10000 /opt/data/.ssh
-                touch /opt/data/.ssh/known_hosts
-                chown 10000:10000 /opt/data/.ssh/known_hosts
-                chmod 0600 /opt/data/.ssh/known_hosts
-                echo "  ssh key staged at /opt/data/.ssh/id_ed25519 (UID 10000)"
-              else
-                echo "  ssh key not present in Secret (admin v2 SSH tools will fail until SSH_PRIVATE_KEY is set)"
-              fi
 
               # Permissions: Hermes runs as root initially, drops to UID 10000.
               # PVC contents must be readable by 10000 — fsGroup or explicit chowns handle this.
@@ -78,10 +69,9 @@ spec:
           volumeMounts:
             - { name: data,                mountPath: /opt/data }
             - { name: seed-config,         mountPath: /seed-config }
-            - { name: seed-skill,          mountPath: /seed-skill }
-            - { name: seed-skill-scripts,  mountPath: /seed-skill-scripts }
+            - { name: seed-skill-lab-read, mountPath: /seed-skill-lab-read }
+            - { name: seed-skill-web-search, mountPath: /seed-skill-web-search }
             - { name: seed-skill-email-bank, mountPath: /seed-skill-email-bank }
-            - { name: hermes-ssh,          mountPath: /etc/hermes-ssh, readOnly: true }
 
       containers:
         # ───────────────────────────────────────────────────────────────────
@@ -109,57 +99,36 @@ spec:
             - { name: API_SERVER_HOST,    value: "0.0.0.0" }
             - { name: API_SERVER_KEY,     valueFrom: { secretKeyRef: { name: hermes-credentials, key: API_SERVER_KEY, optional: false } } }
 
-            # Beszel server — system-administrator skill's beszel_query.py uses these.
-            # In-cluster service DNS is the cleanest endpoint (no NodePort hop).
+            # Read-only lab lookups (lab-read skill). What each login may do is set by its role:
+            # Beszel read-only user, Grafana Viewer, Proxmox PVEAuditor.
             - name: BESZEL_URL
               value: "http://beszel.beszel.svc.cluster.local:8090"
             - name: BESZEL_USER
               valueFrom: { secretKeyRef: { name: hermes-credentials, key: BESZEL_USER,     optional: true } }
             - name: BESZEL_PASSWORD
               valueFrom: { secretKeyRef: { name: hermes-credentials, key: BESZEL_PASSWORD, optional: true } }
-
-            # Grafana — system-administrator skill's grafana_query.py uses these.
-            # Grafana lives on CT405 (LXC, not in K8s) so we use the LAN IP.
             - name: GRAFANA_URL
               value: "http://192.168.4.66:3000"
             - name: GRAFANA_TOKEN
               valueFrom: { secretKeyRef: { name: hermes-credentials, key: GRAFANA_TOKEN, optional: true } }
+            - { name: PROXMOX_TOKEN_ID,     valueFrom: { secretKeyRef: { name: hermes-credentials, key: PROXMOX_TOKEN_ID,     optional: true } } }
+            - { name: PROXMOX_TOKEN_VALUE,  valueFrom: { secretKeyRef: { name: hermes-credentials, key: PROXMOX_TOKEN_VALUE,  optional: true } } }
 
-            # SearXNG — searxng_query.py uses this as the primary web-search backend.
+            # SearXNG — used by the built-in web_search tool and by the web-search skill.
             # No token needed (internal-only metasearch).
             - name: SEARXNG_URL
               value: "http://searxng.searxng.svc.cluster.local:8080"
 
-            # Gotify push notification target for ssh_exec.py audit (best-effort).
-            # If GOTIFY_TOKEN is not set, no notifications are sent (gracefully degrades).
-            # Create a dedicated Gotify app for Hermes (Apps → Create app → "Hermes ssh_exec")
-            # and put its token in the Secret. URL is the LAN address (no NPM SSL roundtrip
-            # to keep latency low and avoid cert-trust issues from inside the pod).
-            - name: GOTIFY_URL
-              value: "http://192.168.4.13:8800"
-            - name: GOTIFY_TOKEN
-              valueFrom: { secretKeyRef: { name: hermes-credentials, key: GOTIFY_TOKEN, optional: true } }
-
             # NAT64/dual-stack: Talos K8s networking resolves external IPv4 as
             # 64:ff9b::/96-mapped IPv6, which Hermes's tools.url_safety flags as
             # "private/internal" — false positive that blocks web_extract.
-            # Safe to disable here: single-user homelab, no IMDS exposure, and
-            # Hermes is already authorized to call internal services per SKILL.md.
+            # Side effect: the web tools do not refuse addresses on the home network either.
             - name: HERMES_ALLOW_PRIVATE_URLS
               value: "true"
 
-            # Loki target for ssh_exec audit push (CT405). Container stdout is
-            # already shipped by the Alloy DaemonSet; this is for the file-based
-            # audit log specifically.
-            - name: LOKI_URL
-              value: "http://192.168.4.66:3100"
             # Credentials — sourced from the hermes-credentials Secret (SOPS-encrypted in repo)
             - { name: HASS_TOKEN,           valueFrom: { secretKeyRef: { name: hermes-credentials, key: HASS_TOKEN,           optional: true } } }
             - { name: HASS_URL,             value: "http://192.168.4.13:8123" }
-            - { name: PROXMOX_TOKEN_ID,     valueFrom: { secretKeyRef: { name: hermes-credentials, key: PROXMOX_TOKEN_ID,     optional: true } } }
-            - { name: PROXMOX_TOKEN_VALUE,  valueFrom: { secretKeyRef: { name: hermes-credentials, key: PROXMOX_TOKEN_VALUE,  optional: true } } }
-            - { name: PBS_TOKEN_ID,         valueFrom: { secretKeyRef: { name: hermes-credentials, key: PBS_TOKEN_ID,         optional: true } } }
-            - { name: PBS_TOKEN_VALUE,      valueFrom: { secretKeyRef: { name: hermes-credentials, key: PBS_TOKEN_VALUE,      optional: true } } }
             # Hermes expects its data root at /opt/data per the official image
             - { name: HERMES_HOME,          value: "/opt/data" }
             # Bearer key for the Hindsight MCP — interpolated into config.yaml's
@@ -168,9 +137,6 @@ spec:
               valueFrom: { secretKeyRef: { name: hindsight-mcp-auth, key: HINDSIGHT_API_KEY } }
           volumeMounts:
             - { name: data, mountPath: /opt/data }
-            # SSH key for admin v2 is staged by the init container at
-            # /opt/data/.ssh/id_ed25519 (UID 10000-owned, mode 0400). The
-            # main container reads from there, not directly from the Secret.
           resources:
             requests: { cpu: "200m",  memory: "1Gi" }
             limits:   { cpu: "2000m", memory: "4Gi" }
@@ -196,18 +162,9 @@ spec:
           persistentVolumeClaim: { claimName: hermes-data }
         - name: seed-config
           configMap: { name: hermes-config-seed }
-        - name: seed-skill
-          secret: { secretName: hermes-skill-system-administrator }
-        - name: seed-skill-scripts
-          configMap: { name: hermes-skill-system-administrator-scripts, defaultMode: 0755 }
+        - name: seed-skill-lab-read
+          configMap: { name: hermes-skill-lab-read }
+        - name: seed-skill-web-search
+          configMap: { name: hermes-skill-web-search }
         - name: seed-skill-email-bank
           configMap: { name: hermes-skill-email-bank }
-        # SSH private key for admin v2 skills (ssh_run, ssh_exec)
-        # Sourced from hermes-credentials Secret key SSH_PRIVATE_KEY.
-        - name: hermes-ssh
-          secret:
-            secretName: hermes-credentials
-            items:
-              - key: SSH_PRIVATE_KEY
-                path: id_ed25519
-            defaultMode: 0400
