@@ -1,5 +1,5 @@
 # created: 2026-04-08T00:00:00-05:00
-# public key: age19gqzu544u299sfdfnsrxxgz6dw7vl7rk8p50mazkhvdwffwlf3msdr4q0t
+# public key: age123uc428wxg7cw89jgyclpqfn3ngr0xh7s456qfqhq3flalglw3zst6utv4
 #
 # creation_rules are evaluated top-down — first match wins.
 # Keep more specific rules above the catch-all so intent is documented per app.
@@ -7,18 +7,18 @@ creation_rules:
   # Hermes Agent skill content — topology-leaking SKILL.md kept private.
   # Files: apps/hermes-agent/skills/*/skill-content.enc.yaml
   - path_regex: "apps/hermes-agent/skills/.*\\.enc\\.yaml$"
-    age: "age19gqzu544u299sfdfnsrxxgz6dw7vl7rk8p50mazkhvdwffwlf3msdr4q0t"
+    age: "age123uc428wxg7cw89jgyclpqfn3ngr0xh7s456qfqhq3flalglw3zst6utv4"
     encrypted_regex: "^(data|stringData)$"
 
   # Hindsight bank templates — personal context (missions, directives, career).
   # Encrypt EVERY value; JSON keys stay readable but are only schema field names.
   # Files: apps/hindsight/bank-templates/*.enc.json
   - path_regex: "apps/hindsight/bank-templates/.*\\.enc\\.json$"
-    age: "age19gqzu544u299sfdfnsrxxgz6dw7vl7rk8p50mazkhvdwffwlf3msdr4q0t"
+    age: "age123uc428wxg7cw89jgyclpqfn3ngr0xh7s456qfqhq3flalglw3zst6utv4"
 
   # Default — any other .enc.yaml in the kubernetes/ tree (app credentials, etc.)
   - path_regex: ".*\\.enc\\.yaml$"
-    age: "age19gqzu544u299sfdfnsrxxgz6dw7vl7rk8p50mazkhvdwffwlf3msdr4q0t"
+    age: "age123uc428wxg7cw89jgyclpqfn3ngr0xh7s456qfqhq3flalglw3zst6utv4"
     encrypted_regex: "^(data|stringData)$"
 
   # .enc files encryption rules for non-Kubernetes files (e.g., .env.enc.yaml, .envrc.enc.yaml, etc.)
@@ -30,4 +30,4 @@ creation_rules:
     # 3. Restrict your plaintext exclusions to ONLY your preferred keys
     unencrypted_regex: "^(PORT|NODE_ENV)$"
     # 4. Provide your Age public key here
-    age: "age19gqzu544u299sfdfnsrxxgz6dw7vl7rk8p50mazkhvdwffwlf3msdr4q0t"
+    age: "age123uc428wxg7cw89jgyclpqfn3ngr0xh7s456qfqhq3flalglw3zst6utv4"
