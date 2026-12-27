@@ -47,8 +47,8 @@ VictoriaMetrics/Loki stay internal-only.
 
 ## Secrets
 
-No secrets committed. `GRAFANA_ADMIN_PASSWORD` and the five `GOTIFY_TOKEN_*` alert
-tokens live in a gitignored `.env`, decrypted from SOPS `.env.enc.yaml`. Everything else is non-sensitive config.
+No secrets committed. `GRAFANA_ADMIN_PASSWORD`, the five `GOTIFY_TOKEN_*` alert
+tokens, `GRAFANA_SMTP_USER`, `GRAFANA_SMTP_PASSWORD` (Gmail app password), `ALERT_EMAIL_TO` and `DEADMAN_PING_URL` live in a gitignored `.env`, decrypted from SOPS `.env.enc.yaml`. Everything else is non-sensitive config.
 
 ## Dashboards (provisioned from `grafana/provisioning/dashboards/json`)
 
@@ -147,13 +147,17 @@ Every rule in `rules.yaml` carries `severity` (critical|warning) and `category`
 (kubernetes|network|infra|security). `policies.yaml` routes them to one Gotify app per
 type, so the phone can mute or prioritise each type separately:
 
-| Match (first wins) | Contact point → Gotify app | Token variable | Night mute 23:00–07:00 |
-|---|---|---|---|
-| `severity=critical` | grafana-critical → Grafana · Critical (prio 8) | `GOTIFY_TOKEN_CRITICAL` | no |
-| `category=security` | grafana-security → Grafana · Security (prio 7) | `GOTIFY_TOKEN_SECURITY` | no |
-| `category=kubernetes` | grafana-kubernetes → Grafana · Kubernetes (prio 5) | `GOTIFY_TOKEN_KUBERNETES` | yes |
-| `category=network` | grafana-network → Grafana · Network (prio 5) | `GOTIFY_TOKEN_NETWORK` | yes |
-| `category=infra` / anything else | grafana-infra → Grafana · Infrastructure (prio 4) | `GOTIFY_TOKEN_INFRA` | yes |
+| Match (first wins) | Delivered to | Night mute 23:00–07:00 |
+|---|---|---|
+| `heartbeat="true"` | dead-man switch only (`DEADMAN_PING_URL`, every 5 min) | no |
+| `severity=critical` | Grafana · Critical **and** e-mail (`ALERT_EMAIL_TO`) | no |
+| `severity=critical`, `category=infra` | also Grafana · Infrastructure | no |
+| `category=security` | Grafana · Security | no |
+| `category=kubernetes` | Grafana · Kubernetes | yes |
+| `category=network` | Grafana · Network | yes |
+| `category=infra` / anything else | Grafana · Infrastructure | yes |
+
+Grafana posts to Gotify directly (`http://192.168.4.13:8800`), not through NPM.
 
 - `templates.yaml` formats the message: summary, the `description` hint (the first thing
   to check), start time, dashboard link and silence link. Firing alerts in a group are
@@ -163,7 +167,7 @@ type, so the phone can mute or prioritise each type separately:
 - Tokens are Gotify **app** tokens and live in `.env.enc.yaml`. Grafana expands them from
   the container env at provisioning time, so restart grafana after changing them.
 - A new rule needs a `category` label, or it falls through to Infrastructure.
-- Coverage (37 rules, `rules.yaml`):
+- Coverage (40 rules, `rules.yaml`):
   - **kubernetes**: nodes, pods, workloads, OOM, Flux, failed Jobs, kubelet certs, error-log spikes.
   - **network**: gateway down/loss/latency, pf states, services, CPU temp, disk, memory, and
     "OPNsense logs stopped arriving" (catches broken remote syslog).
@@ -171,11 +175,12 @@ type, so the phone can mute or prioritise each type separately:
     mount missing, read-only filesystem, memory, sustained CPU heat (95 °C for 1 h), disk
     temperature, SMART failure and bad sectors, failed systemd units, overdue backups, and
     stale textfile metrics (the backup/SMART collectors stopped).
-  - **security**: Suricata severity 1–2.
+  - **security**: Suricata severity 1–2, CrowdSec blocking a LAN host, LAN port scans.
+  - **liveness**: PBS container, failed notifications, and the always-firing heartbeat.
 - Grafana can't alert about itself. The n8n **Monitoring Watchdog**
   (`kubernetes/apps/n8n/workflows/monitoring-watchdog.json`, on the RPi4) probes Grafana,
-  VictoriaMetrics, Loki and Gotify every 5 min and alerts via Gotify, or Gmail if Gotify
-  is the one down. It also alerts when fewer than 30 active rules are loaded: deleting the
+  VictoriaMetrics, Loki and Gotify every 5 min and alerts by e-mail, plus Gotify when it
+  answers. It also alerts when fewer than 38 active rules are loaded: deleting the
   Homelab folder in Grafana deletes the provisioned rules until
   `docker restart grafana`. If the rule count changes a lot, update `MIN_RULES` in the
   workflow's *Probe failure* node. In return, Grafana's *Monitoring exporter down* rule covers `up{job="n8n"}`.
@@ -183,7 +188,56 @@ type, so the phone can mute or prioritise each type separately:
   Probe `/loki/api/v1/labels` instead.
 - Gotify retention for these apps (90 d) is set in `../home-ops-lxc/gotify/prune.py`.
 
-Test: Grafana › Alerting › Contact points › each `grafana-*` › **Test**.
+### Absent data is a failure
+
+Always-on things are **listed by name** in the rule expressions (`k8s-node-not-ready`,
+`monitoring-exporter-down`, `key-guest-down`; Talos IPs in `scrape.yaml` job `talos-node`).
+A rule written only as `metric == 0` goes quiet when the thing that reports the metric dies.
+Add new always-on nodes and services to those lists.
+
+### What still results in silence
+
+| Failure | Who tells you |
+|---|---|
+| Gotify / CT203 / DAS / Peladn | e-mail |
+| Gmail SMTP login revoked | Gotify ("cannot deliver") |
+| RPi4 | Grafana (node rule) |
+| CT405, Evo-X2, Grafana, rule folder deleted | dead-man switch (heartbeat stops), n8n watchdog |
+| WAN or whole-home power | dead-man switch only, by e-mail, to a phone on mobile data |
+| The Apps Script (or its Google account) **and** CT405 together | nobody |
+
+### Verifying
+
+Contact point **Test** buttons only prove the token. Prove detection with a real failure:
+stop `prometheus-node-exporter` on a host (critical in three places within about 5 min),
+stop the `gotify` container while that alert is firing (the e-mail still arrives), and stop the
+`grafana` container (the dead-man switch mails within about 20 min, and so does the n8n watchdog).
+
+## Dead-man switch (`deadman/Code.gs`)
+
+A Google Apps Script web app, the only part of the alerting path outside the house. Grafana
+POSTs `{}` to it about every 5 minutes; after 15 minutes of silence it e-mails, repeats
+hourly, and mails again on recovery. Google receives the empty body, the token, the time and
+the home's public IP. Run it in a Google account **other than** the recipient's, so the mail
+is not "from yourself" and notifies.
+
+1. In that account open https://script.google.com, **New project**, name it
+   `homelab-deadman`, replace `Code.gs` with `deadman/Code.gs`, save.
+2. **Project Settings** (gear) > **Script properties** > add `TOKEN` (`openssl rand -hex 24`)
+   and `ALERT_EMAIL` (the recipient).
+3. **Editor** > pick `setup` in the function list > **Run** > authorise (for your own
+   unverified script: **Advanced** > **Go to homelab-deadman**). A "switch armed" mail arrives.
+4. **Deploy** > **New deployment** > type **Web app**, *Execute as* **Me**, *Who has access*
+   **Anyone** > **Deploy**. Copy the URL ending in `/exec`.
+5. `DEADMAN_PING_URL` = that URL + `?token=<TOKEN>`.
+
+After changing the code: **Deploy** > **Manage deployments** > edit > **New version** (the URL
+stays the same).
+
+**Test it alone** (before Grafana uses it): do nothing after `setup` and a `[DOWN]` mail
+arrives in 15 to 20 minutes. Then `curl -sL -d x "$DEADMAN_PING_URL"` (no `-X POST`; it
+must follow the redirect) prints `ok`, and `[RECOVERED]` follows within 5 minutes. Once
+Grafana is deployed, script property `LAST_BYTES` should read `2`.
 
 ## Next (Tier 2)
 

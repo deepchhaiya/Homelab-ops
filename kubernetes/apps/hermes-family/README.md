@@ -13,7 +13,7 @@ Hermes v0.16 doesn't yet support per-user memory isolation within a single proce
 | Namespace | `hermes-agent` | `hermes-family` |
 | Default model | `qwen3.6:35b-a3b` (heavy reasoning) | `qwen3.6:35b-a3b` (same model; gemma4:e4b until 2026-09-29) |
 | Hindsight bank | `deep` | `family` |
-| Skills loaded | `system-administrator` (SSH, repo, git, observability) | None (plain chat + web search + image gen via toolsets) |
+| Skills loaded | `system-administrator` (SSH, repo, git, observability) | None (plain chat + web search) |
 | Resources | 8 GiB RAM ceiling | 4 GiB RAM ceiling |
 | PVC size | 10 Gi | 5 Gi |
 | SSH key mounted | Yes (root on Peladn + Evo-X2) | **No** |
@@ -27,11 +27,17 @@ Hermes v0.16 doesn't yet support per-user memory isolation within a single proce
 - General chat (questions, writing help, brainstorming, recipes, etc.)
 - Vision queries (send an image, ask about it — qwen3.6 has vision)
 - Web search (via SearXNG — same instance the admin Hermes uses, no extra cost)
-- Image generation (Gemini image API via fallback provider — free tier)
 - Memory: shared family pool. What one family member tells Hermes ("we're vegetarian", "Saturday is laundry day") is accessible to others.
+
+When the local model gives no answer, a chat falls back to Google's free `gemini-3.8-flash`. On the
+free tier Google may train on that conversation, and people may read it. The key's Google project
+must have no billing account, or the calls cost money.
 
 ## What family users CANNOT do
 
+- Generate images for free. No Gemini image model has a free tier (Google's price list, checked
+  2026-12-26), and no local image model is installed, so image generation should stay switched off
+  in Open WebUI
 - SSH to any lab host (no key mounted)
 - Run any admin script (none in this skill set)
 - Read your homelab repo, propose patches, etc. (skills not loaded)
@@ -45,7 +51,7 @@ Hermes v0.16 doesn't yet support per-user memory isolation within a single proce
 ```bash
 cd Homelab-ops/kubernetes/apps/hermes-family
 cp secret.example.yaml secret.enc.yaml
-# Edit secret.enc.yaml — fill API_SERVER_KEY (openssl rand -hex 32) and GEMINI_API_KEY
+# Edit secret.enc.yaml — fill API_SERVER_KEY (openssl rand -hex 32) and, optionally, GEMINI_API_KEY
 sops --encrypt --in-place secret.enc.yaml
 ```
 
@@ -132,4 +138,3 @@ If the deep query doesn't surface "pizza day is friday", memory isolation is wor
 - Per-person mem0 user_ids (if family wants individual private memory) — requires a small proxy that reads Open WebUI user from the request and rewrites MEM0_USER_ID. Open question whether worth the wiring.
 - Wyoming voice via Home Assistant for family voice queries (no keyboard needed).
 - Calendar/reminders skill if family wants shared task management.
-- Dedicated quota on Gemini API per Hermes instance (admin Hermes vs family Hermes don't share — currently same key, free tier easily covers both).

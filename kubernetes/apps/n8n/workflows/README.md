@@ -11,7 +11,7 @@ so a workflow can be rebuilt after a restore.
 | `miniflux-curator-brief-v2.json` | Builds the sectioned brief, uploads to Nextcloud | 07:00 and 17:00 CT |
 | `miniflux-deals-router.json` | Routes deal feeds to Gotify, drains the firehose | every 2 h, 07:00–21:00 CT |
 | `miniflux-curator-digest.json` | Weekly synthesis of starred items | Sundays 08:00 CT |
-| `Email Summary with Ollama.json` | Triages both Gmail inboxes, pushes a digest | daily 07:30 CT |
+| `Email Summary with Ollama.json` | Triages both Gmail inboxes, pushes a digest | **off since 2026-12-26** (was daily 07:30 CT); replaced by the Hindsight bank `emails` |
 | `peladn-failover.json` | Manual failover runbook trigger | webhook |
 
 ## What is and isn't in these files

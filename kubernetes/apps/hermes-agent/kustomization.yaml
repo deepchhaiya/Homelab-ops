@@ -31,6 +31,9 @@ configMapGenerator:
       - skills/system-administrator/scripts/ssh_exec.py
       - skills/system-administrator/scripts/repo_read.py
       - skills/system-administrator/scripts/git_propose.py
+  - name: hermes-skill-email-bank
+    files:
+      - skills/email-bank/SKILL.md
 
 # Don't add a hash suffix — keeps the name stable for the Deployment to reference.
 # Trade-off: rollout doesn't auto-trigger on skill edits; we annotate the Deployment instead.

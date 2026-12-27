@@ -4,8 +4,8 @@ metadata:
   name: hermes-family-config-seed
   namespace: hermes-family
 data:
-  # Seeded into /opt/data/config.yaml by the init container on first start ONLY.
-  # After that Hermes owns it (mid-session /model switches mutate this file).
+  # The init container copies this over /opt/data/config.yaml on EVERY pod start, so a
+  # change here needs a new pod: kubectl -n hermes-family rollout restart deploy/hermes-family
   config.yaml: |
     # ───────────────────────────────────────────────────────────────────────────
     # Primary inference — qwen3.6:35b-a3b on Evo-X2 Ollama, same as admin Hermes
@@ -20,21 +20,59 @@ data:
       context_length: 64000
 
     # ───────────────────────────────────────────────────────────────────────────
-    # Fallback chain — Gemini Flash catches errors / outages. gemini-2.5-flash
-    # returns 404 "no longer available to new users" (checked 2026-09-30).
+    # Order: local Ollama first, free Gemini last (Deep, 2026-12-26). Gemini is only tried
+    # when Ollama is down, or gives no answer for 300 s twice (about 10 minutes).
+    # Free means: this model has a free tier AND the key's Google project has no billing
+    # account. Hermes cannot check the second part. On the free tier Google may use the
+    # content for training, and people may read it.
+    # gemini-3.7-flash is no longer on Google's price list (checked 2026-12-26).
     # ───────────────────────────────────────────────────────────────────────────
     fallback_providers:
       - provider: gemini
-        model: gemini-3.7-flash
+        model: gemini-3.8-flash
+    agent:
+      local_stream_stale_timeout: 300
+      api_max_retries: 1
+      auto_recovery_cycles: 0
 
     # ───────────────────────────────────────────────────────────────────────────
     # Auxiliary — small models for compression / vision sub-tasks.
     # ───────────────────────────────────────────────────────────────────────────
-    # Compression runs often, so it uses the cheapest Gemini ($0.30/M input).
+    # Every side task names the local model. Left on "auto", a side task would use the Gemini
+    # fallback above, even inside a cron job that is pinned to the local model.
+    # Compression shortens long chats (above about 48k tokens here); the smaller local models
+    # have too little context for it.
     auxiliary:
       compression:
-        provider: gemini
-        model: gemini-3.5-flash-lite
+        <<: &local
+          provider: custom
+          base_url: http://192.168.4.84:11434/v1
+          model: qwen3.6:35b-a3b
+        timeout: 300
+      vision: *local
+      title_generation: *local
+      approval: *local
+      review: *local
+      mcp: *local
+      background_review: *local
+      memory_query_rewrite: *local
+      goal_judge: *local
+      monitor: *local
+      curator: *local
+      skills_hub: *local
+      profile_describer: *local
+      triage_specifier: *local
+      kanban_decomposer: *local
+      tts_audio_tags: *local
+      voice_chat: *local
+
+    # Subagents stay local too: an empty list switches their fallback off.
+    delegation:
+      fallback_providers: []
+
+    # Never borrow another program's login (Claude Code, Codex) as a model provider.
+    auth:
+      adopt_external_logins: false
 
     # ───────────────────────────────────────────────────────────────────────────
     # Platforms — ALL OFF except CLI (Open WebUI is the family front-end).
@@ -45,8 +83,8 @@ data:
         enabled: true
 
     # ───────────────────────────────────────────────────────────────────────────
-    # Skills — NO autoload. Family Hermes runs plain chat + web search +
-    # image generation. No system-administrator, no SSH, no admin v2 skills.
+    # Skills — NO autoload. Family Hermes runs plain chat + web search.
+    # No system-administrator, no SSH, no admin v2 skills.
     # ───────────────────────────────────────────────────────────────────────────
     skills:
       autoload: false

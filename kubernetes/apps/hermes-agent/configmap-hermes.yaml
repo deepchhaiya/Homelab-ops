@@ -4,10 +4,9 @@ metadata:
   name: hermes-config-seed
   namespace: hermes-agent
 data:
-  # Seeded into /opt/data/config.yaml by the init container on first start ONLY.
-  # After that Hermes owns it (mid-session /model switches mutate this file).
-  # If you need to reset: kubectl exec -it deploy/hermes-agent -- rm /opt/data/config.yaml
-  # then rollout restart.
+  # The init container copies this over /opt/data/config.yaml on EVERY pod start, so a
+  # change here needs a new pod: kubectl -n hermes-agent rollout restart deploy/hermes-agent
+  # /model switches made inside Hermes are lost at that point.
   config.yaml: |
     # ───────────────────────────────────────────────────────────────────────────
     # Primary inference — local Ollama on Evo-X2 host (Phase 22a)
@@ -19,24 +18,54 @@ data:
       context_length: 64000
 
     # ───────────────────────────────────────────────────────────────────────────
-    # Fallback chain — only fires on errors from primary (429, 5xx, auth, timeout)
-    # Tried in order; one-shot per session. Manual override mid-session via /model.
-    # gemini-2.5-flash returns 404 "no longer available to new users" (checked
-    # 2026-09-30), so it was replaced. The Anthropic fallback was removed: it never
-    # had a key, and free agents must not fall back to a paid Claude model.
+    # Local only. This Hermes can read the email summaries, and those must never reach a cloud model
+    # (Deep, 2026-12-26). A cloud fallback would take the whole chat with it, email text included.
+    # The family Hermes has no email access and keeps free Gemini as its last resort.
     # ───────────────────────────────────────────────────────────────────────────
-    fallback_providers:
-      - provider: gemini
-        model: gemini-3.7-flash
+    fallback_providers: []
+    agent:
+      local_stream_stale_timeout: 300
+      api_max_retries: 1
+      auto_recovery_cycles: 0
 
     # ───────────────────────────────────────────────────────────────────────────
     # Auxiliary models — small models for vision / compression / web extract
     # ───────────────────────────────────────────────────────────────────────────
-    # Compression runs often, so it uses the cheapest Gemini ($0.30/M input).
+    # Every side task names the local model. Left on "auto", a side task may pick any provider
+    # that has a key in this pod, Gemini included.
+    # Compression shortens long chats (above about 48k tokens here); the smaller local models
+    # have too little context for it.
     auxiliary:
       compression:
-        provider: gemini
-        model: gemini-3.5-flash-lite
+        <<: &local
+          provider: custom
+          base_url: http://192.168.4.84:11434/v1
+          model: qwen3.6:35b-a3b
+        timeout: 300
+      vision: *local
+      title_generation: *local
+      approval: *local
+      review: *local
+      mcp: *local
+      background_review: *local
+      memory_query_rewrite: *local
+      goal_judge: *local
+      monitor: *local
+      curator: *local
+      skills_hub: *local
+      profile_describer: *local
+      triage_specifier: *local
+      kanban_decomposer: *local
+      tts_audio_tags: *local
+      voice_chat: *local
+
+    # Subagents stay local too: an empty list switches their fallback off.
+    delegation:
+      fallback_providers: []
+
+    # Never borrow another program's login (Claude Code, Codex) as a model provider.
+    auth:
+      adopt_external_logins: false
 
     # ───────────────────────────────────────────────────────────────────────────
     # Messaging platforms (gateways Hermes listens on)
@@ -62,6 +91,8 @@ data:
       autoload: true
       huggingface_tap:
         enabled: false   # opt-in later, after vetting; not blanket-enable today
+      # Replaced by email-bank: Hermes no longer opens the mailboxes itself.
+      disabled: [himalaya, email-summaries]
 
     # ───────────────────────────────────────────────────────────────────────────
     # MCP servers — external tool providers registered at startup as
@@ -74,3 +105,12 @@ data:
         url: http://hindsight.hindsight.svc.cluster.local:8888/mcp/deep/
         headers:
           Authorization: "Bearer ${HINDSIGHT_API_KEY}"
+      # Email summaries, read only. Without the include list Hermes would also get the delete tools.
+      emails:
+        url: http://hindsight.hindsight.svc.cluster.local:8888/mcp/emails/
+        headers:
+          Authorization: "Bearer ${HINDSIGHT_API_KEY}"
+        tools:
+          include: [recall, list_documents, get_document]
+          resources: false
+          prompts: false

@@ -1,7 +1,10 @@
 apiVersion: 1
 
-# Routing: first matching route wins (no `continue`).
-#   1. severity=critical -> Critical app, any category, never muted, re-sent hourly.
+# Routing: the first matching route wins unless it says `continue: true`.
+#   0. heartbeat="true" -> external dead-man switch only (every 5 min).
+#   1. severity=critical -> never muted, re-sent hourly, delivered to ALL of:
+#        Gotify Critical, e-mail (does not depend on Gotify/Peladn/DAS), and
+#        Gotify Infrastructure when category=infra.
 #   2. category=security -> Security app, never muted, one ping per signature+source a day.
 #   3. kubernetes / network / infra warnings -> their own app, muted 23:00-07:00
 #      (mute-timings.yaml). A warning still firing at 07:00 is delivered then.
@@ -14,11 +17,30 @@ policies:
     group_interval: 5m
     repeat_interval: 12h
     routes:
+      - receiver: deadman
+        object_matchers:
+          - ['heartbeat', '=', 'true']
+        group_wait: 0s
+        group_interval: 1m
+        repeat_interval: 5m
+
       - receiver: grafana-critical
         object_matchers:
           - ['severity', '=', 'critical']
         group_wait: 10s
         repeat_interval: 1h
+        routes:
+          - receiver: grafana-critical
+            object_matchers:
+              - ['severity', '=', 'critical']
+            continue: true
+          - receiver: email-critical
+            object_matchers:
+              - ['severity', '=', 'critical']
+            continue: true
+          - receiver: grafana-infra
+            object_matchers:
+              - ['category', '=', 'infra']
 
       - receiver: grafana-security
         object_matchers:
