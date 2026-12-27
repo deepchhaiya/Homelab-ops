@@ -1,6 +1,0 @@
-{
-  "forceLoginMethod": "claudeai",
-  "env": {
-    "DISABLE_UPDATES": "1"
-  }
-}
