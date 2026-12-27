@@ -1,6 +1,6 @@
 # hermes-agent
 
-[Hermes Agent](https://hermes-agent.nousresearch.com/) (Nous Research) — a multi-LLM agent that runs as a single K8s pod on the Evo-X2 worker. Exposes an **OpenAI-compatible HTTP API** on port 8642 so Open WebUI (and anything else that speaks OpenAI's API) can talk to it. The lab brain.
+[Hermes Agent](https://hermes-agent.nousresearch.com/) (Nous Research) — an agent that runs as a single K8s pod on the Evo-X2 worker. Exposes an **OpenAI-compatible HTTP API** on port 8642 so Open WebUI (and anything else that speaks OpenAI's API) can talk to it. The lab brain.
 
 ## What's in here
 
@@ -9,26 +9,33 @@
 | `namespace.yaml` | Namespace with `pod-security.kubernetes.io/enforce: baseline` (Hermes runs as root + needs unrestricted shell for subagents) |
 | `rbac.yaml` | ServiceAccount + ClusterRole `hermes-agent-reader` — read-only across pods/services/nodes/events/configmaps/deployments etc. |
 | `pvc.yaml` | 10 Gi `hermes-data` PVC (local-path on the Evo-X2 worker). Holds config, sessions, skills, memories. |
-| `secret.enc.yaml` | SOPS-encrypted credentials (API key, LLM provider keys, HA token, Proxmox token, Beszel + Grafana access) |
+| `secret.enc.yaml` | SOPS-encrypted credentials (API key, HA token, Proxmox token, Beszel + Grafana access) |
 | `secret.example.yaml` | Plaintext template documenting every key |
-| `configmap-hermes.yaml` | Seed `~/.hermes/config.yaml` — model wiring, fallback chain, platforms |
+| `configmap-hermes.yaml` | Seed `~/.hermes/config.yaml` — model wiring, fallback, timeouts, platforms |
 | `deployment.yaml` | Single replica, `nodeSelector: tier=ai-worker`, init container syncs config + skill on every rollout |
 | `service.yaml` | ClusterIP `:8642` for in-cluster OpenAI-compat API |
 | `kustomization.yaml` | Includes everything + auto-generates skill ConfigMaps from `skills/system-administrator/` files |
 | `skills/system-administrator/` | The lab's brain — `SKILL.md` topology doc + 7 helper scripts |
+| `skills/email-bank/` | Answers email questions from the summaries in the Hindsight bank `emails` (read only) |
 
 ## Models
 
 | Slot | Model | How it's reached |
 |---|---|---|
 | Primary | `qwen3.6:35b-a3b` (Q4 MoE) | Ollama on the Evo-X2 **host** at `http://192.168.4.84:11434/v1` (Phase 22a — not in K8s) |
-| Fallback (on error) | `gemini-3.7-flash` | Gemini API (`GEMINI_API_KEY`) |
-| Compression (auxiliary) | `gemini-3.5-flash-lite` | Gemini API (`GEMINI_API_KEY`) |
+| Compression and other side tasks | `qwen3.6:35b-a3b` | Same Ollama |
 
-No paid-Claude fallback: Claude Code is the only paid agent, and free agents must not fall
-back to it. `gemini-2.5-flash` was dropped on 2026-09-30 (the API returns 404 for it).
+Local only: there is no cloud fallback and no Gemini key in this pod. This Hermes reads the owner's email
+summaries, and a fallback would send the whole chat, email text included, to the cloud. When Ollama is down,
+chats and jobs fail with an error. (The family Hermes has no email access and keeps free Gemini as its last resort.)
+Hermes never uses a Claude login or API key as a model provider (`auth.adopt_external_logins: false`).
 
 In-session mid-conversation overrides via `/model <provider>:<model>` — see Hermes docs.
+
+## Email
+
+Another agent writes one short summary per important email to the Hindsight bank `emails`. Hermes gets three read
+tools for it (`mcp_servers.emails.tools.include`). The old `himalaya` and `email-summaries` skills are switched off.
 
 ## The `system-administrator` skill
 
@@ -64,7 +71,6 @@ cp secret.example.yaml secrets.yaml
 | Set this | To unlock |
 |---|---|
 | `API_SERVER_KEY` | **required** — Hermes refuses to bind 0.0.0.0 without it; same value as Open WebUI's `OPENAI_API_KEY` |
-| `GEMINI_API_KEY` | Gemini fallback + compression |
 | `HASS_TOKEN` | `ha_*` tools (4) — list entities, get/set state, call services |
 | `PROXMOX_TOKEN_ID/VALUE` | `proxmox_status.py` |
 | `BESZEL_USER/PASSWORD` | `beszel_query.py` |

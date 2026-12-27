@@ -1,12 +1,13 @@
 # /etc/systemd/system/das-mount-watchdog.service
 # Oneshot — invoked every 2 min by das-mount-watchdog.timer.
 [Unit]
-Description=DAS stale-bind-mount watchdog (auto-recover LXC 202 after a USB flap)
+Description=DAS stale-bind-mount watchdog (auto-recover LXC 202 and 203 after a USB flap)
 After=pve-guests.service
 ConditionPathExists=/usr/local/sbin/das-mount-watchdog.sh
 
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/das-mount-watchdog.sh
-# Don't let a stuck pct/exec hang forever
-TimeoutStartSec=180
+# Don't let a stuck pct/exec hang forever. Must cover two LXC reboots, each with
+# up to 150 s for pct reboot and 6 min of read checks that can hang 15 s each.
+TimeoutStartSec=1200

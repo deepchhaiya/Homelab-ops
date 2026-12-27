@@ -23,8 +23,7 @@ spec:
         tier: ai-worker
 
       initContainers:
-        # Seed /opt/data on first run + sync the system-administrator skill each rollout.
-        # Idempotent: doesn't overwrite config.yaml after Hermes has touched it.
+        # Runs at every pod start: overwrites config.yaml and the skill files from the repo.
         - name: seed
           image: busybox:1.37
           imagePullPolicy: IfNotPresent
@@ -50,6 +49,10 @@ spec:
               done
               chmod +x /opt/data/skills/system-administrator/scripts/*.py
               echo "  system-administrator skill synced"
+
+              mkdir -p /opt/data/skills/email-bank
+              cp /seed-skill-email-bank/SKILL.md /opt/data/skills/email-bank/
+              echo "  email-bank skill synced"
 
               # SSH key for admin v2 (ssh_run / ssh_exec):
               # Hermes drops to UID 10000 at runtime, so the Secret-mounted
@@ -77,6 +80,7 @@ spec:
             - { name: seed-config,         mountPath: /seed-config }
             - { name: seed-skill,          mountPath: /seed-skill }
             - { name: seed-skill-scripts,  mountPath: /seed-skill-scripts }
+            - { name: seed-skill-email-bank, mountPath: /seed-skill-email-bank }
             - { name: hermes-ssh,          mountPath: /etc/hermes-ssh, readOnly: true }
 
       containers:
@@ -150,7 +154,6 @@ spec:
             - name: LOKI_URL
               value: "http://192.168.4.66:3100"
             # Credentials — sourced from the hermes-credentials Secret (SOPS-encrypted in repo)
-            - { name: GEMINI_API_KEY,       valueFrom: { secretKeyRef: { name: hermes-credentials, key: GEMINI_API_KEY,       optional: true } } }
             - { name: HASS_TOKEN,           valueFrom: { secretKeyRef: { name: hermes-credentials, key: HASS_TOKEN,           optional: true } } }
             - { name: HASS_URL,             value: "http://192.168.4.13:8123" }
             - { name: PROXMOX_TOKEN_ID,     valueFrom: { secretKeyRef: { name: hermes-credentials, key: PROXMOX_TOKEN_ID,     optional: true } } }
@@ -197,6 +200,8 @@ spec:
           secret: { secretName: hermes-skill-system-administrator }
         - name: seed-skill-scripts
           configMap: { name: hermes-skill-system-administrator-scripts, defaultMode: 0755 }
+        - name: seed-skill-email-bank
+          configMap: { name: hermes-skill-email-bank }
         # SSH private key for admin v2 skills (ssh_run, ssh_exec)
         # Sourced from hermes-credentials Secret key SSH_PRIVATE_KEY.
         - name: hermes-ssh

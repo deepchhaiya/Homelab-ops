@@ -97,7 +97,7 @@ Homelab-ops/
 
 | Service | Namespace | Node tier | Purpose | Docs |
 | ------- | --------- | --------- | ------- | ---- |
-| **hermes-agent** | `hermes-agent` | `tier=ai-worker` (Evo-X2) | Multi-LLM agent (qwen3.6 local + Gemini/Anthropic fallback) with a custom `system-administrator` skill that knows the whole lab | [README](kubernetes/apps/hermes-agent/README.md) |
+| **hermes-agent** | `hermes-agent` | `tier=ai-worker` (Evo-X2) | Local agent (qwen3.6 on Ollama, no cloud fallback) with a custom `system-administrator` skill that knows the whole lab | [README](kubernetes/apps/hermes-agent/README.md) |
 | **open-webui** | `open-webui` | `tier=ai-worker` (Evo-X2) | Browser chat — connects to both Ollama (direct chat with qwen3.6) and Hermes (agent mode with tools) | [README](kubernetes/apps/open-webui/README.md) |
 | **karakeep** | `karakeep` | `tier=ai-worker` (Evo-X2) | Bookmark + read-later manager. Native iOS/Android/extensions. Auto-tags via Peladn Ollama. Assets on NFS DAS. Miniflux→Karakeep starred-entry sync runs every 15 min | [README](kubernetes/apps/karakeep/README.md) |
 | **hindsight** | `hindsight` | `tier=ai-worker` (Evo-X2) | AI memory — native MCP + web UI + knowledge-graph retrieval (semantic/BM25/graph/temporal + cross-encoder rerank) | [case study](docs/case-study-ai-memory-layer.md) |

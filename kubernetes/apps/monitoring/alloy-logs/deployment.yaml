@@ -14,8 +14,26 @@ spec:
         app: alloy-logs
     spec:
       serviceAccountName: alloy-logs
-      nodeSelector:
-        kubernetes.io/hostname: ira-rpi4-talos-worker
+      # Monitoring must survive the RPi4: prefer the Evo-X2 worker, fall back to the control
+      # plane, and move off a dead node after 30 s.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [ira-evo-x2-talos-worker, ira-peladn-talos-cp]
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [ira-evo-x2-talos-worker]
+      tolerations:
+        - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
+        - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
       securityContext:
         runAsNonRoot: true
         runAsUser: 65534

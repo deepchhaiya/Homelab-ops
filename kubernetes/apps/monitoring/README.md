@@ -5,9 +5,9 @@ VictoriaMetrics `:8428` and Loki `:3100`. Grafana runs there too.
 
 | Component | Where | Ships |
 |---|---|---|
-| `vmagent` | rpi4 (always-on) | kubelet, cAdvisor, kube-state-metrics, node-exporter, apiserver (filtered), CoreDNS, annotated pods, alloy-logs → `remote_write` |
-| `alloy-logs` | rpi4 | pod logs (`job="loki.source.kubernetes.pods"`) and **Kubernetes events** (`job="kubernetes-events"`, logfmt) |
-| `kube-state-metrics` v2.19.1 | rpi4 | object state: pod phase/restarts/reasons, requests/limits, deployments, nodes, PVCs, CronJobs, **Flux CRs** (`gotk_resource_info`) |
+| `vmagent` | evo-x2 worker (fallback: control plane) | kubelet, cAdvisor, kube-state-metrics, node-exporter, apiserver (filtered), CoreDNS, annotated pods, alloy-logs → `remote_write` |
+| `alloy-logs` | evo-x2 worker (fallback: control plane) | pod logs (`job="loki.source.kubernetes.pods"`) and **Kubernetes events** (`job="kubernetes-events"`, logfmt) |
+| `kube-state-metrics` v2.19.1 | evo-x2 worker (fallback: control plane) | object state: pod phase/restarts/reasons, requests/limits, deployments, nodes, PVCs, CronJobs, **Flux CRs** (`gotk_resource_info`) |
 | `node-exporter` (ns `node-exporter`, privileged) | every Talos node | `/var` usage, NICs, PSI pressure, load, temps |
 
 `metrics-server` (kube-system) is separate. It was applied by hand, not through Flux, and

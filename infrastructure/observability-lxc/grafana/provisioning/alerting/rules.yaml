@@ -48,9 +48,9 @@ groups:
       # --- Metric-based: any node-exporter scrape target down (uses VictoriaMetrics) ---
       # NoData here means VM itself is sick — DO fire that. ExecErr also fires.
       - uid: scrape-target-down
-        title: Scrape target down
+        title: Host down (scrape target)
         condition: C
-        for: 5m
+        for: 3m
         noDataState: Alerting
         execErrState: Alerting
         data:
@@ -63,7 +63,7 @@ groups:
               datasource:
                 type: prometheus
                 uid: victoriametrics
-              expr: 'min by (host) (up{job=~"node-.*"})'
+              expr: 'min by (host) (up{job=~"node-.*|talos-node"})'
               instant: true
               refId: A
           - refId: C
@@ -80,8 +80,8 @@ groups:
           severity: critical
           category: infra
         annotations:
-          summary: 'A node-exporter target is DOWN ({{ $labels.host }})'
-          description: 'Is the host up? ssh to it and check systemctl status prometheus-node-exporter (or the node-exporter container).'
+          summary: 'Host is DOWN or unreachable ({{ $labels.host }})'
+          description: 'Probed directly from CT405. ping / ssh the host; for a Talos node use talosctl -n <IP> dmesg.'
 
   # --- Suricata IDS (OPNsense EVE JSON via syslog -> Alloy -> Loki) ---
   # Severity 1-2 only; sev 3 is internet scan noise (Zmap etc.) — see the Suricata dashboard.
@@ -228,12 +228,15 @@ groups:
     folder: Homelab
     interval: 1m
     rules:
+      # Always-on nodes are listed by NAME, so a node with no data at all still fires
+      # (2026-12-25: the NotReady series vanished with the node and the alert "resolved").
+      # Add a new always-on node to the list. noData = healthy (empty result).
       - uid: k8s-node-not-ready
-        title: K8s node NotReady
+        title: K8s node down or not reporting
         condition: C
-        for: 5m
+        for: 3m
         noDataState: OK
-        execErrState: OK
+        execErrState: Alerting
         data:
           - refId: A
             relativeTimeRange:
@@ -244,7 +247,7 @@ groups:
               datasource:
                 type: prometheus
                 uid: victoriametrics
-              expr: 'count by (node) ((kube_node_status_condition{condition="Ready", status="true"} == 0) unless on (node) (kube_node_spec_unschedulable == 1))'
+              expr: 'count by (node) ((label_replace(vector(1), "node", "ira-rpi4-talos-worker", "", "") or label_replace(vector(1), "node", "ira-peladn-talos-cp", "", "") or label_replace(vector(1), "node", "ira-evo-x2-talos-worker", "", "")) unless on (node) (kube_node_status_condition{condition="Ready", status="true"} == 1)) or count by (node) ((kube_node_status_condition{condition="Ready", status="true"} == 0) unless on (node) (kube_node_spec_unschedulable == 1))'
               instant: true
               refId: A
           - refId: C
@@ -259,10 +262,10 @@ groups:
               refId: C
         labels:
           severity: critical
-          category: kubernetes
+          category: infra
         annotations:
-          summary: 'Node {{ $labels.node }} is NotReady but not cordoned (not a WOL sleep)'
-          description: 'kubectl describe node; talosctl -n <node IP> service kubelet / dmesg. Sleeping WOL nodes are excluded, so this one should be awake.'
+          summary: 'Node {{ $labels.node }} is DOWN or not reporting'
+          description: 'NotReady, or no status at all (absent data counts as down). talosctl -n <node IP> get disks / dmesg. All nodes listed at once = API server or kube-state-metrics is gone.'
           dashboardUid: k8s-cluster
       - uid: k8s-pod-crashlooping
         title: K8s container restarting repeatedly
@@ -485,9 +488,9 @@ groups:
       - uid: monitoring-exporter-down
         title: Monitoring exporter down
         condition: C
-        for: 10m
+        for: 5m
         noDataState: OK
-        execErrState: OK
+        execErrState: Alerting
         data:
           - refId: A
             relativeTimeRange:
@@ -498,7 +501,7 @@ groups:
               datasource:
                 type: prometheus
                 uid: victoriametrics
-              expr: 'min by (job) (up{job=~"kube-state-metrics|apiserver|coredns|opnsense-exporter|alloy-observability|telegraf-opnsense|n8n"}) or label_replace(min(opnsense_up), "job", "opnsense-api", "", "")'
+              expr: 'count by (job) ((label_replace(vector(1), "job", "kube-state-metrics", "", "") or label_replace(vector(1), "job", "apiserver", "", "") or label_replace(vector(1), "job", "coredns", "", "") or label_replace(vector(1), "job", "opnsense-exporter", "", "") or label_replace(vector(1), "job", "alloy-observability", "", "") or label_replace(vector(1), "job", "telegraf-opnsense", "", "") or label_replace(vector(1), "job", "n8n", "", "") or label_replace(vector(1), "job", "alloy-logs", "", "")) unless on (job) (min by (job) (up{job=~"kube-state-metrics|apiserver|coredns|opnsense-exporter|alloy-observability|telegraf-opnsense|n8n|alloy-logs"}) == 1)) or label_replace(count(opnsense_up == 0), "job", "opnsense-api", "", "")'
               instant: true
               refId: A
           - refId: C
@@ -508,14 +511,14 @@ groups:
               expression: A
               conditions:
                 - evaluator:
-                    type: lt
-                    params: [1]
+                    type: gt
+                    params: [0]
               refId: C
         labels:
           severity: critical
           category: infra
         annotations:
-          summary: 'Scrape job {{ $labels.job }} is down: its dashboards and alerts are blind (n8n = the outside watchdog for Grafana is down too)'
+          summary: 'Scrape job {{ $labels.job }} is down or missing: its dashboards and alerts are blind (n8n = the outside watchdog for Grafana is down too)'
           description: 'Dashboards and alerts built on this job are blind until it is back. opnsense-api = exporter up but API key/permissions failing.'
 
       - uid: k8s-job-failed
@@ -1382,3 +1385,119 @@ groups:
         annotations:
           summary: '{{ $labels.file }} on {{ $labels.host }} not refreshed for {{ printf "%.0f" $values.A.Value }}h: backup/SMART/apt alerts on it are blind'
           description: 'The timer that writes it stopped: systemctl list-timers --all on {{ $labels.host }}, then the matching service journal.'
+
+  # --- Liveness of things nothing else covers, and of the alerting path itself ---
+  - orgId: 1
+    name: liveness-alerts
+    folder: Homelab
+    interval: 1m
+    rules:
+      - uid: key-guest-down
+        title: Key Proxmox guest down
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Alerting
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: victoriametrics
+            model:
+              datasource:
+                type: prometheus
+                uid: victoriametrics
+              expr: 'count by (host) (label_replace(vector(1), "host", "hl-pbs-backup", "", "") unless on (host) (system_uptime{object="lxc", vmid="200", nodename="pve"} > 0))'
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+              refId: C
+        labels:
+          severity: critical
+          category: infra
+        annotations:
+          summary: '{{ $labels.host }} is stopped or not reporting'
+          description: 'On evox2: pct status 200. Data comes from the PVE metric server.'
+      - uid: grafana-notify-failing
+        title: Grafana cannot deliver notifications
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: OK
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: victoriametrics
+            model:
+              datasource:
+                type: prometheus
+                uid: victoriametrics
+              expr: 'sum by (integration) (increase(grafana_alerting_notifications_failed_total[15m]))'
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+              refId: C
+        labels:
+          severity: critical
+          category: infra
+        annotations:
+          summary: 'Grafana failed to send notifications in the last 15 min'
+          description: 'Gotify /health can stay green while every message fails. On CT405: docker logs grafana | grep "Notify for alerts failed".'
+      # Always firing. policies.yaml sends it to the external dead-man switch every 5 min.
+      # If CT405, Grafana, VictoriaMetrics, the rule folder, the WAN or the power dies, the
+      # pings stop and the dead-man switch (../../../deadman/Code.gs) sends an e-mail.
+      - uid: alerting-heartbeat
+        title: Alerting heartbeat
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: OK
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: victoriametrics
+            model:
+              datasource:
+                type: prometheus
+                uid: victoriametrics
+              expr: 'count(up{job=~"node-.*"} == 1)'
+              instant: true
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+              refId: C
+        labels:
+          severity: none
+          category: infra
+          heartbeat: 'true'
+        annotations:
+          summary: 'Alerting pipeline is alive'
+          description: 'Expected to fire permanently.'

@@ -13,6 +13,7 @@ apiVersion: 1
 #
 # Tokens come from CT405 .env (SOPS .env.enc.yaml) and never land in the repo.
 # The body's `title` and `message` come from templates.yaml; Gotify reads them directly.
+# Gotify is posted to directly on the LAN (no DNS, no NPM in the path).
 contactPoints:
   - orgId: 1
     name: grafana-critical
@@ -20,7 +21,7 @@ contactPoints:
       - uid: gotify_critical
         type: webhook
         settings:
-          url: https://notifications.dkghar.duckdns.org/message?token=$GOTIFY_TOKEN_CRITICAL
+          url: http://192.168.4.13:8800/message?token=$GOTIFY_TOKEN_CRITICAL
           httpMethod: POST
           title: '{{ template "gotify.title" . }}'
           message: '{{ template "gotify.message" . }}'
@@ -33,7 +34,7 @@ contactPoints:
       - uid: gotify_security
         type: webhook
         settings:
-          url: https://notifications.dkghar.duckdns.org/message?token=$GOTIFY_TOKEN_SECURITY
+          url: http://192.168.4.13:8800/message?token=$GOTIFY_TOKEN_SECURITY
           httpMethod: POST
           title: '{{ template "gotify.title" . }}'
           message: '{{ template "gotify.message" . }}'
@@ -45,7 +46,7 @@ contactPoints:
       - uid: gotify_kubernetes
         type: webhook
         settings:
-          url: https://notifications.dkghar.duckdns.org/message?token=$GOTIFY_TOKEN_KUBERNETES
+          url: http://192.168.4.13:8800/message?token=$GOTIFY_TOKEN_KUBERNETES
           httpMethod: POST
           title: '{{ template "gotify.title" . }}'
           message: '{{ template "gotify.message" . }}'
@@ -57,7 +58,7 @@ contactPoints:
       - uid: gotify_network
         type: webhook
         settings:
-          url: https://notifications.dkghar.duckdns.org/message?token=$GOTIFY_TOKEN_NETWORK
+          url: http://192.168.4.13:8800/message?token=$GOTIFY_TOKEN_NETWORK
           httpMethod: POST
           title: '{{ template "gotify.title" . }}'
           message: '{{ template "gotify.message" . }}'
@@ -69,11 +70,39 @@ contactPoints:
       - uid: gotify_infra
         type: webhook
         settings:
-          url: https://notifications.dkghar.duckdns.org/message?token=$GOTIFY_TOKEN_INFRA
+          url: http://192.168.4.13:8800/message?token=$GOTIFY_TOKEN_INFRA
           httpMethod: POST
           title: '{{ template "gotify.title" . }}'
           message: '{{ template "gotify.message" . }}'
         disableResolveMessage: false
+
+  # Second path for every critical alert: e-mail straight from Grafana to Gmail, so a dead
+  # Gotify, CT203, Peladn or DAS can't silence it. ALERT_EMAIL_TO and SMTP login are in .env.
+  - orgId: 1
+    name: email-critical
+    receivers:
+      - uid: email_critical
+        type: email
+        settings:
+          addresses: $ALERT_EMAIL_TO
+          singleEmail: true
+          subject: '{{ template "gotify.title" . }}'
+          message: '{{ template "gotify.message" . }}'
+        disableResolveMessage: false
+
+  # External dead-man switch (../../../deadman/Code.gs): receives only the heartbeat rule.
+  # The body is replaced by an empty object, so no host names or alert text leave the house.
+  - orgId: 1
+    name: deadman
+    receivers:
+      - uid: deadman_heartbeat
+        type: webhook
+        settings:
+          url: $DEADMAN_PING_URL
+          httpMethod: POST
+          payload:
+            template: '{}'
+        disableResolveMessage: true
 
 # The old single-app contact points (their token matched no Gotify app, so nothing was
 # ever delivered). Removing them from this file alone would leave them in Grafana.

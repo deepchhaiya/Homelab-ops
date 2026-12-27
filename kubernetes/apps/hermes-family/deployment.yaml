@@ -22,9 +22,9 @@ spec:
       terminationGracePeriodSeconds: 30
 
       # ───────────────────────────────────────────────────────────────────────
-      # Init: seed /opt/data with config.yaml on first run only.
+      # Init: copy config.yaml into /opt/data on every start.
       # No skill mounts, no SSH key staging — family Hermes is plain chat +
-      # web search + image gen. Drop privileges to UID 10000 like admin Hermes.
+      # web search. Drop privileges to UID 10000 like admin Hermes.
       # ───────────────────────────────────────────────────────────────────────
       initContainers:
         - name: seed
@@ -81,7 +81,7 @@ spec:
             - name: SEARXNG_URL
               value: "http://searxng.searxng.svc.cluster.local:8080"
 
-            # ── Fallback / image-gen provider ──
+            # ── Last-resort chat fallback (free tier only, see configmap-hermes.yaml) ──
             - name: GEMINI_API_KEY
               valueFrom:
                 secretKeyRef:
