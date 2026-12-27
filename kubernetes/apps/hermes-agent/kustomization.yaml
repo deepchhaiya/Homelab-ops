@@ -16,17 +16,6 @@ configMapGenerator:
   - name: hermes-skill-email-bank
     files:
       - skills/email-bank/SKILL.md
-  # Read-only lookups only. ssh_run.py and ssh_exec.py in that folder must never be listed here.
-  - name: hermes-skill-lab-read
-    files:
-      - skills/lab-read/SKILL.md
-      - skills/system-administrator/scripts/service_health.py
-      - skills/system-administrator/scripts/vm_query.py
-      - skills/system-administrator/scripts/loki_query.py
-      - skills/system-administrator/scripts/grafana_query.py
-      - skills/system-administrator/scripts/beszel_query.py
-      - skills/system-administrator/scripts/k8s_status.py
-      - skills/system-administrator/scripts/proxmox_status.py
   - name: hermes-skill-web-search
     files:
       - skills/web-search/SKILL.md

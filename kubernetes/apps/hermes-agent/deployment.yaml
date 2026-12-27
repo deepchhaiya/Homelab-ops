@@ -18,13 +18,16 @@ spec:
       labels: { app: hermes-agent }
     spec:
       serviceAccountName: hermes-agent
+      # Hermes has no access to the cluster API.
+      automountServiceAccountToken: false
       # Pin to the new Evo-X2 worker. Existing rpi4 apps stay put (none match this label).
       nodeSelector:
         tier: ai-worker
 
       initContainers:
         # Runs at every pod start: overwrites config.yaml and the skill files from the repo, and
-        # removes the old admin skill (with its SSH scripts) and SSH key that earlier versions copied to the volume.
+        # removes the homelab skills and the SSH key that earlier versions copied to the volume.
+        # Other folders in /opt/data/skills are left alone: some skills are installed there by hand.
         - name: seed
           image: busybox:1.37
           imagePullPolicy: IfNotPresent
@@ -34,8 +37,8 @@ spec:
               set -eu
               echo "→ seeding /opt/data"
 
-              rm -rf /opt/data/skills/system-administrator /opt/data/.ssh
-              echo "  old homelab admin skill and SSH key removed"
+              rm -rf /opt/data/.ssh /opt/data/skills/system-administrator /opt/data/skills/lab-read
+              echo "  old homelab skills and SSH key removed"
 
               # Config: always overwrite so GitOps edits propagate on rollout.
               # Trade-off: Hermes' own runtime mutations (/model switches) are lost on rollout.
@@ -45,14 +48,6 @@ spec:
               echo "  config.yaml synced"
 
               # Skills: always sync (so manifest changes propagate on rollout)
-              # lab-read is emptied first, so a script dropped from the repo also leaves the volume.
-              rm -rf /opt/data/skills/lab-read
-              mkdir -p /opt/data/skills/lab-read/scripts
-              cp /seed-skill-lab-read/SKILL.md /opt/data/skills/lab-read/
-              cp /seed-skill-lab-read/*.py /opt/data/skills/lab-read/scripts/
-              chmod +x /opt/data/skills/lab-read/scripts/*.py
-              echo "  lab-read skill synced"
-
               mkdir -p /opt/data/skills/web-search/scripts
               cp /seed-skill-web-search/SKILL.md /opt/data/skills/web-search/
               cp /seed-skill-web-search/searxng_query.py /opt/data/skills/web-search/scripts/
@@ -69,7 +64,6 @@ spec:
           volumeMounts:
             - { name: data,                mountPath: /opt/data }
             - { name: seed-config,         mountPath: /seed-config }
-            - { name: seed-skill-lab-read, mountPath: /seed-skill-lab-read }
             - { name: seed-skill-web-search, mountPath: /seed-skill-web-search }
             - { name: seed-skill-email-bank, mountPath: /seed-skill-email-bank }
 
@@ -99,21 +93,6 @@ spec:
             - { name: API_SERVER_HOST,    value: "0.0.0.0" }
             - { name: API_SERVER_KEY,     valueFrom: { secretKeyRef: { name: hermes-credentials, key: API_SERVER_KEY, optional: false } } }
 
-            # Read-only lab lookups (lab-read skill). What each login may do is set by its role:
-            # Beszel read-only user, Grafana Viewer, Proxmox PVEAuditor.
-            - name: BESZEL_URL
-              value: "http://beszel.beszel.svc.cluster.local:8090"
-            - name: BESZEL_USER
-              valueFrom: { secretKeyRef: { name: hermes-credentials, key: BESZEL_USER,     optional: true } }
-            - name: BESZEL_PASSWORD
-              valueFrom: { secretKeyRef: { name: hermes-credentials, key: BESZEL_PASSWORD, optional: true } }
-            - name: GRAFANA_URL
-              value: "http://192.168.4.66:3000"
-            - name: GRAFANA_TOKEN
-              valueFrom: { secretKeyRef: { name: hermes-credentials, key: GRAFANA_TOKEN, optional: true } }
-            - { name: PROXMOX_TOKEN_ID,     valueFrom: { secretKeyRef: { name: hermes-credentials, key: PROXMOX_TOKEN_ID,     optional: true } } }
-            - { name: PROXMOX_TOKEN_VALUE,  valueFrom: { secretKeyRef: { name: hermes-credentials, key: PROXMOX_TOKEN_VALUE,  optional: true } } }
-
             # SearXNG — used by the built-in web_search tool and by the web-search skill.
             # No token needed (internal-only metasearch).
             - name: SEARXNG_URL
@@ -135,6 +114,8 @@ spec:
             # mcp_servers.hindsight.headers as Authorization: Bearer ${HINDSIGHT_API_KEY}.
             - name: HINDSIGHT_API_KEY
               valueFrom: { secretKeyRef: { name: hindsight-mcp-auth, key: HINDSIGHT_API_KEY } }
+            # Key of the Obsidian Local REST API plugin, for mcp_servers.obsidian. Hermes starts without it.
+            - { name: OBSIDIAN_API_KEY,     valueFrom: { secretKeyRef: { name: hermes-credentials, key: OBSIDIAN_API_KEY,     optional: true } } }
           volumeMounts:
             - { name: data, mountPath: /opt/data }
           resources:
@@ -162,8 +143,6 @@ spec:
           persistentVolumeClaim: { claimName: hermes-data }
         - name: seed-config
           configMap: { name: hermes-config-seed }
-        - name: seed-skill-lab-read
-          configMap: { name: hermes-skill-lab-read }
         - name: seed-skill-web-search
           configMap: { name: hermes-skill-web-search }
         - name: seed-skill-email-bank

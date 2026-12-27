@@ -2,26 +2,25 @@
 
 [Hermes Agent](https://hermes-agent.nousresearch.com/) (Nous Research) — an agent that runs as a single K8s pod on the Evo-X2 worker. Exposes an **OpenAI-compatible HTTP API** on port 8642 so Open WebUI (and anything else that speaks OpenAI's API) can talk to it.
 
-It searches the web, answers email questions, remembers things, controls Home Assistant and can **look at** the homelab, not change it. There is
-no SSH key, and its cluster, Grafana, Beszel and Proxmox logins must have read-only roles. See [Lab lookups](#lab-lookups-read-only).
+It searches the web, answers email questions, remembers things, reads and adds to Obsidian notes and controls Home Assistant. It has **no homelab credentials**: no SSH key, no
+cluster access, and no Proxmox, backup or monitoring logins. See [Network limits](#network-limits).
 
 ## What's in here
 
 | File | What |
 |---|---|
 | `namespace.yaml` | Namespace with `pod-security.kubernetes.io/enforce: baseline` (Hermes runs as root + needs unrestricted shell for subagents) |
-| `rbac.yaml` | ServiceAccount + ClusterRole `hermes-agent-reader`: get/list/watch on pods, logs, services, nodes, events, deployments etc. No secrets, no configmaps |
+| `rbac.yaml` | ServiceAccount only: no roles and no API token in the pod |
 | `pvc.yaml` | 10 Gi `hermes-data` PVC (local-path on the Evo-X2 worker). Holds config, sessions, skills, memories. |
-| `secret.enc.yaml` | SOPS-encrypted credentials (API key, HA token, read-only Proxmox, Beszel and Grafana access) |
+| `secret.enc.yaml` | SOPS-encrypted credentials. Only `API_SERVER_KEY`, `HASS_TOKEN` and `OBSIDIAN_API_KEY` are used |
 | `secret.example.yaml` | Plaintext template documenting every key |
 | `configmap-hermes.yaml` | Seed `~/.hermes/config.yaml` — model wiring, fallback, timeouts, platforms |
-| `deployment.yaml` | Single replica, `nodeSelector: tier=ai-worker`, init container syncs config + skills on every rollout and deletes the old admin skill and SSH key from the volume |
+| `deployment.yaml` | Single replica, `nodeSelector: tier=ai-worker`, init container syncs config + skills on every rollout and deletes the old homelab skills and SSH key from the volume. It leaves other skill folders alone |
 | `service.yaml` | ClusterIP `:8642` for in-cluster OpenAI-compat API |
 | `kustomization.yaml` | Includes everything + generates the skill ConfigMaps |
-| `skills/lab-read/` | Read-only lab lookups. Its scripts are in `skills/system-administrator/scripts/` |
 | `skills/web-search/` | How to search the web and read a page (`searxng_query.py`) |
 | `skills/email-bank/` | Answers email questions from the summaries in the Hindsight bank `emails` (read only) |
-| `skills/system-administrator/` | The old admin skill, replaced by `lab-read`. Only seven of its scripts are still shipped, see its README |
+| `skills/system-administrator/` | The old admin skill. **Not given to Hermes any more**, see its README |
 
 ## Models
 
@@ -37,28 +36,43 @@ Hermes never uses a Claude login or API key as a model provider (`auth.adopt_ext
 
 In-session mid-conversation overrides via `/model <provider>:<model>` — see Hermes docs.
 
+## Speed
+
+Ollama serves one request at a time and must read the whole prompt before the first word, so the config keeps prompts short and predictable:
+
+- **Thinking is off** (`agent.reasoning_effort: "none"`), also for side tasks. A client can ask for it per request.
+- **Short tool list** (`platform_toolsets.api_server`): `web_search`, terminal, skills, plus the MCP servers and the `ha_*` tools. No browser,
+  file, cron, subagent, code, to-do, image or session-search tools. Add a toolset name to the list to get one back.
+- **MCP tools are called directly** (`tools.tool_search.enabled: "off"`). This only works with short `tools.include` lists; add tools with care.
+- **No model calls after a chat**: generated titles and the background review are off.
+- **Bundled skills are disabled** by name (`skills.disabled`). Nothing is deleted from the volume.
+
 ## Email
 
 Another agent writes one short summary per important email to the Hindsight bank `emails`. Hermes gets three read
 tools for it (`mcp_servers.emails.tools.include`). The old `himalaya` and `email-summaries` skills are switched off.
 
+## Obsidian notes
+
+Hermes can list, read and search the whole vault and append to notes (`mcp_servers.obsidian`), through the
+[Local REST API](https://github.com/coddingtonbear/obsidian-local-rest-api) plugin (5.6.0) in the hosted Obsidian. `vault_append` creates a
+missing note and never overwrites one. The API key itself allows more than that, and Hermes' terminal can read it, so treat the include list
+as a guard against mistakes, not as a security boundary.
+
+1. On **every device** that syncs hidden files with LiveSync, first add the ignore pattern `\/obsidian-local-rest-api\/` (LiveSync settings →
+   Selector → Hidden Files → Ignore patterns; needs Advanced features). Otherwise the plugin, its key and its open port are copied to them.
+   `community-plugins.json` still syncs; a device without the plugin's folder ignores the entry.
+2. Recreate the `obsidian` container so that `192.168.4.12:27124` is published.
+3. In the hosted Obsidian: install and enable the plugin, set the binding host to `0.0.0.0`, keep the non-encrypted server off and turn signed
+   URLs off.
+4. Put the plugin's API key in `OBSIDIAN_API_KEY` and restart the pod.
+
+Without the key, or while Obsidian is down, only these tools are missing.
+
 ## Web search
 
 Searching uses Hermes' built-in `web_search` tool, which finds SearXNG through `SEARXNG_URL`. SearXNG cannot read pages, so `web_extract` does
 not work here. To read a page, the `web-search` skill runs `searxng_query.py fetch <url>`.
-
-## Lab lookups (read only)
-
-| Script | What it reads | What keeps it read only |
-|---|---|---|
-| `k8s_status.py` | Pods, restarts, nodes | ClusterRole with get/list/watch only |
-| `grafana_query.py` | Alerts, dashboards, annotations | Service account with the Viewer role |
-| `proxmox_status.py` | Hosts, VMs, containers | API token with Privilege Separation and the PVEAuditor role |
-| `beszel_query.py` | Host and container load | User with the read-only role |
-| `vm_query.py`, `loki_query.py` | Metrics, logs | The script only sends queries |
-| `service_health.py` | Health pages | The script only sends GET requests |
-
-The skill tells Hermes never to change or repair anything. The SSH scripts and the SSH key are not in the pod.
 
 ## Network limits
 
@@ -78,16 +92,14 @@ openssl rand -hex 32   # save this; goes in BOTH hermes-credentials and open-web
 
 ```bash
 cp secret.example.yaml secrets.yaml
-# edit secrets.yaml — at minimum set API_SERVER_KEY; the rest unlocks more features
+# edit secrets.yaml — set API_SERVER_KEY; HASS_TOKEN and OBSIDIAN_API_KEY are optional
 ```
 
 | Set this | To unlock |
 |---|---|
 | `API_SERVER_KEY` | **required** — Hermes refuses to bind 0.0.0.0 without it; same value as Open WebUI's `OPENAI_API_KEY` |
 | `HASS_TOKEN` | `ha_*` tools (4) — list entities, get/set state, call services |
-| `PROXMOX_TOKEN_ID/VALUE` | `proxmox_status.py` |
-| `BESZEL_USER/PASSWORD` | `beszel_query.py` |
-| `GRAFANA_TOKEN` | `grafana_query.py` |
+| `OBSIDIAN_API_KEY` | Obsidian tools (4) — list, read, search, append |
 
 ### 2. Encrypt + commit
 
@@ -127,9 +139,9 @@ Open WebUI (Evo-X2)
   └─→ Hermes API (this app)                  — agent mode (skills + tools)
         ↓
    ├─→ web_search            (SearXNG, in-cluster)
-   ├─→ lab-read skill        (Kubernetes, Grafana, metrics, logs, Beszel, Proxmox; read only)
    ├─→ email-bank skill      (Hindsight bank `emails`, read only)
    ├─→ Hindsight memory      (bank `deep`)
+   ├─→ Obsidian vault        (hosted Obsidian on CT 202: read, search, append)
    └─→ ha_* tools            (Home Assistant)
 ```
 

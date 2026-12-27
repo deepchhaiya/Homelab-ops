@@ -48,6 +48,24 @@ spec:
             - { name: HINDSIGHT_API_LLM_API_KEY,     value: "ollama-unused" }
             - { name: HINDSIGHT_API_LLM_STRICT_SCHEMA, value: "true" }
             - { name: HINDSIGHT_API_LLM_TEMPERATURE, value: "0.1" }
+            # --- LLM: limits for consolidation (2026-12-27) ---
+            # It ran without an output cap, four calls at once on the 4B's two Ollama slots, each cut off at
+            # the default 120s and sent up to 12 times (4 tries x 3 rounds), then again in smaller batches:
+            # one batch of 8 memories took 1.9 hours. A good call takes about 16s (7-day median).
+            # num_predict caps the answer. A capped answer is not re-sent; the batch is split instead. It is
+            # set here and not with CONSOLIDATION_MAX_COMPLETION_TOKENS, which skips the dedup calls.
+            - name: HINDSIGHT_API_CONSOLIDATION_LLM_EXTRA_BODY
+              value: '{"options":{"num_predict":2048}}'
+            # One call at a time, so no call spends its time limit waiting for a slot.
+            - { name: HINDSIGHT_API_CONSOLIDATION_LLM_MAX_CONCURRENT,  value: "1" }
+            - { name: HINDSIGHT_API_CONSOLIDATION_LLM_PARALLELISM,     value: "1" }
+            # Long enough to reach the cap on a busy GPU.
+            - { name: HINDSIGHT_API_CONSOLIDATION_LLM_TIMEOUT,         value: "300" }
+            # Two tries in all, 30s apart. A memory that still fails alone is marked failed and left out until
+            # POST /v1/default/banks/<bank>/consolidation/recover.
+            - { name: HINDSIGHT_API_CONSOLIDATION_LLM_MAX_RETRIES,     value: "1" }
+            - { name: HINDSIGHT_API_CONSOLIDATION_LLM_INITIAL_BACKOFF, value: "30" }
+            - { name: HINDSIGHT_API_CONSOLIDATION_MAX_ATTEMPTS,        value: "1" }
             # HINDSIGHT_API_LLM_OLLAMA_NUM_CTX deliberately unset (was 65536 until
             # 2026-09-29). It is global: Hindsight sent it to both models on the native
             # path, while reflect's /v1 tool calls always get the server default, so it
@@ -114,7 +132,8 @@ spec:
             - { name: HINDSIGHT_API_RETAIN_LLM_MODEL,          value: "qwen3.6:35b-a3b" }
             - { name: HINDSIGHT_API_RETAIN_LLM_BASE_URL,       value: "http://192.168.4.84:11434" }
             - { name: HINDSIGHT_API_RETAIN_LLM_API_KEY,        value: "ollama-unused" }
-            # Retain shares the 35B with reflect and the curator (OLLAMA_NUM_PARALLEL=2).
+            # Retain shares the 35B with reflect, the curator and Hermes, and the 35B answers one request at a
+            # time: Ollama forces one slot for this model family, so OLLAMA_NUM_PARALLEL=2 only helps the 4B.
             - { name: HINDSIGHT_API_RETAIN_LLM_MAX_CONCURRENT, value: "1" }
             # Qwen3 non-thinking sampling, same as reflect. Merged over Hindsight's own
             # options on the native path, so it beats the global temperature 0.1
