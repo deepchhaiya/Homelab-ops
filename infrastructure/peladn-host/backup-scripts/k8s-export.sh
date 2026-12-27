@@ -21,6 +21,20 @@ mkdir -p "$EXPORT_DIR"
 # Compress on the host side
 #gzip -f "$EXPORT_DIR/beszel_data.db" "$EXPORT_DIR/beszel_logs.db" 2>/dev/null || true
 
+# --- news-cards volume (local-path on the rpi4) ---
+# Runs first and is never fatal, so it can't block the Miniflux export. Only a complete
+# archive gets the final name; without one, homelab_backup_age_seconds goes overdue.
+echo "--- Exporting news-cards data ---"
+NEWS_CARDS="$EXPORT_DIR/news-cards.tar.gz"
+if timeout 120 kubectl exec -n news-cards deploy/news-cards -- tar czf - -C /data . > "$NEWS_CARDS.part" \
+   && [[ -s "$NEWS_CARDS.part" ]] && tar tzf "$NEWS_CARDS.part" > /dev/null \
+   && mv "$NEWS_CARDS.part" "$NEWS_CARDS"; then
+  echo "OK news-cards: $(wc -c < "$NEWS_CARDS") bytes"
+else
+  rm -f "$NEWS_CARDS.part"
+  echo "X news-cards copy failed, older copies are kept" >&2
+fi
+
 # --- Miniflux Database ---
 # NEVER tar a live postgres data directory — it produces a corrupt backup.
 # Use pg_dump for a consistent logical dump. postgres:16-alpine has pg_dump.

@@ -33,6 +33,7 @@ ENTRIES=(
   "/mnt/pvedas/k8s-backups|n8n-files-*|n8n-files|db-dump|$((8 * DAY))"
   "/mnt/pvedas/k8s-backups|karakeep-postgres-*|karakeep-postgres|db-dump|$((8 * DAY))"
   "/mnt/pvedas/k8s-app-exports|*/miniflux_db.sql.gz|k8s-export-miniflux|db-dump|$((26 * 3600))"
+  "/mnt/pvedas/k8s-app-exports|*/news-cards.tar.gz|k8s-export-news-cards|files|$((26 * 3600))"
   "/home/n8n-backup/.cache/talos-etcd|etcd_*.db|talos-etcd|etcd|$((26 * 3600))"
 )
 
