@@ -69,6 +69,18 @@ as a guard against mistakes, not as a security boundary.
 
 Without the key, or while Obsidian is down, only these tools are missing.
 
+## Calendar
+
+Hermes reads Google Calendar through Home Assistant (`mcp_servers.home`), with one read-only tool, `calendar__get_events` (from now to midnight,
+or the next 7 days). In Home Assistant:
+
+1. Add the **Google Calendar** integration. Publish the Google OAuth app ("In production"), otherwise the login expires after 7 days.
+2. Settings → Voice assistants → Expose: add the calendars.
+3. Add the **Model Context Protocol Server** integration. Hermes uses the Assist URL (`/api/mcp/assist`), which needs no admin account.
+4. Put a token of a user without admin rights in `HASS_TOKEN` and restart the pod.
+
+Tools are read at the start of the pod, so do 1 to 3 first.
+
 ## Web search
 
 Searching uses Hermes' built-in `web_search` tool, which finds SearXNG through `SEARXNG_URL`. SearXNG cannot read pages, so `web_extract` does
@@ -98,7 +110,7 @@ cp secret.example.yaml secrets.yaml
 | Set this | To unlock |
 |---|---|
 | `API_SERVER_KEY` | **required** — Hermes refuses to bind 0.0.0.0 without it; same value as Open WebUI's `OPENAI_API_KEY` |
-| `HASS_TOKEN` | `ha_*` tools (4) — list entities, get/set state, call services |
+| `HASS_TOKEN` | Calendar tool, and the `ha_*` tools (4) when the Home Assistant plugin is installed |
 | `OBSIDIAN_API_KEY` | Obsidian tools (4) — list, read, search, append |
 
 ### 2. Encrypt + commit
@@ -142,6 +154,7 @@ Open WebUI (Evo-X2)
    ├─→ email-bank skill      (Hindsight bank `emails`, read only)
    ├─→ Hindsight memory      (bank `deep`)
    ├─→ Obsidian vault        (hosted Obsidian on CT 202: read, search, append)
+   ├─→ Google Calendar       (through Home Assistant, read only)
    └─→ ha_* tools            (Home Assistant)
 ```
 
