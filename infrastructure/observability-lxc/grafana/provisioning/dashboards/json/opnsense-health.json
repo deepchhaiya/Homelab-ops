@@ -323,7 +323,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "0",
+          "noValue": "No data",
           "color": {
             "mode": "thresholds"
           },
@@ -341,82 +341,12 @@
             ]
           },
           "mappings": [
-
-          ]
-        },
-        "overrides": [
-
-        ]
-      },
-      "options": {
-        "colorMode": "background",
-        "graphMode": "none",
-        "textMode": "auto",
-        "justifyMode": "center",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "victoriametrics"
-          },
-          "expr": "max(opnsense_firmware_upgrade_packages)",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "id": 5,
-      "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 12,
-        "y": 1
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Reboot needed",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "victoriametrics"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "0",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              }
-            ]
-          },
-          "mappings": [
             {
               "type": "value",
               "options": {
-                "0": {
-                  "text": "No"
-                },
-                "1": {
-                  "text": "Yes"
+                "-1": {
+                  "text": "Not checked",
+                  "color": "yellow"
                 }
               }
             }
@@ -446,7 +376,89 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "max(opnsense_firmware_needs_reboot)",
+          "expr": "max(opnsense_firmware_upgrade_packages unless on() opnsense_firmware_last_check{last_check=\"undefined\"}) or -1 * max(opnsense_firmware_last_check{last_check=\"undefined\"})",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "id": 5,
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 12,
+        "y": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Next update needs restart",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "No"
+                },
+                "1": {
+                  "text": "Yes"
+                },
+                "2": {
+                  "text": "Not checked",
+                  "color": "yellow"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": [
+
+        ]
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "max(opnsense_firmware_needs_reboot{needs_reboot=\"1\"}) or 2 * max(opnsense_firmware_needs_reboot{needs_reboot!~\"0|1\"}) or 0 * max(opnsense_firmware_needs_reboot)",
           "instant": true,
           "range": false
         }
