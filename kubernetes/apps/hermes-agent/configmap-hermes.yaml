@@ -49,6 +49,10 @@ data:
     # ───────────────────────────────────────────────────────────────────────────
     platform_toolsets:
       api_server: [search, terminal, skills]
+      # Scheduled jobs run with nobody watching: only the memory server's tools, no terminal and no web.
+      cron: [hindsight]
+    # Scheduled jobs use this clock. Without it "0 5 * * *" means 5:00 UTC.
+    timezone: America/Chicago
     # Off = MCP tools are called directly. On "auto" each one needs extra model rounds to look it up first.
     tools:
       tool_search:
@@ -148,7 +152,7 @@ data:
         headers:
           Authorization: "Bearer ${HINDSIGHT_API_KEY}"
         tools:
-          include: [recall, retain]
+          include: [recall, retain, get_document]
           resources: false
           prompts: false
       # Email summaries, read only.
