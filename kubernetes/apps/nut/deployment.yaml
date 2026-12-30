@@ -10,6 +10,9 @@ metadata:
     ignore-check.kube-linter.io/host-network: "upsd must be reachable on the RPi4 host for LAN NUT clients"
 spec:
   replicas: 1
+  # Both pods need host port 3493 on the same node, so the old one must stop first.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: nut-server
