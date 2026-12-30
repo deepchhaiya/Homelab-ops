@@ -20,7 +20,7 @@ spec:
         kubernetes.io/hostname: ira-rpi4-talos-worker
       containers:
         - name: postgres
-          image: postgres:17   # plain postgres — n8n doesn't need pgvector
+          image: postgres:17.12   # plain postgres — n8n doesn't need pgvector (exact patch: floating tags stay cached)
           envFrom:
             - secretRef:
                 name: n8n-postgres-creds

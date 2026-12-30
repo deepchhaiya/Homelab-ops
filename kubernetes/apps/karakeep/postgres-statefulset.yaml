@@ -18,7 +18,7 @@ spec:
         tier: ai-worker
       containers:
         - name: postgres
-          image: postgres:17-alpine
+          image: postgres:17.12-alpine  # exact patch: a floating tag stays on the node's cached image
           ports:
             - containerPort: 5432
               name: postgres

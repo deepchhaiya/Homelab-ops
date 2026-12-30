@@ -99,7 +99,7 @@ Open https://karakeep.dkghar.duckdns.org/ → Sign up → use a real email so pa
 
 ### 7. Lock signups
 
-Edit `karakeep-deployment.yaml` — flip `DISABLE_SIGNUPS` from `"false"` to `"true"` — commit + push. Flux applies, no more open registration.
+`karakeep-deployment.yaml` ships with `DISABLE_SIGNUPS` set to `"true"` (registration closed). On a fresh install set it to `"false"` before step 6, then back to `"true"` once your user exists — commit + push each time and Flux applies it.
 
 ### 8. Install clients
 

@@ -17,7 +17,7 @@ spec:
         tier: always-on
       containers:
         - name: miniflux
-          image: miniflux/miniflux:latest
+          image: miniflux/miniflux:2.3.7  # pinned: :latest pulls whatever is newest at every pod start
           ports:
             - containerPort: 8080
           env:

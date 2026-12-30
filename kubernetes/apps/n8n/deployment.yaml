@@ -27,7 +27,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: n8n
-          image: n8nio/n8n:latest
+          image: n8nio/n8n:3.7.6  # pinned: :latest pulls the newest at every pod start; keep runners equal
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: false
@@ -176,7 +176,7 @@ spec:
 
         # External Python task runner (sidecar — shares localhost with n8n)
         - name: n8n-runners
-          image: n8nio/runners:latest
+          image: n8nio/runners:3.7.6
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: false
