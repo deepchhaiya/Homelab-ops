@@ -19,7 +19,7 @@ spec:
         tier: ai-worker
       containers:
         - name: karakeep
-          image: ghcr.io/karakeep-app/karakeep:0.34.1
+          image: ghcr.io/karakeep-app/karakeep:0.36.0
           ports:
             - containerPort: 3000
               name: http
@@ -80,9 +80,9 @@ spec:
             - name: CRAWLER_DOWNLOAD_BANNER_IMAGE
               value: "true"
 
-            # === Signup control (flip to true once you've created your user) ===
+            # === Signup control ("false" only while creating an account) ===
             - name: DISABLE_SIGNUPS
-              value: "false"
+              value: "true"
 
           volumeMounts:
             - name: assets
