@@ -5,6 +5,9 @@ metadata:
   namespace: beszel
 spec:
   replicas: 1
+  # Never run two copies on the same database file.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: beszel
