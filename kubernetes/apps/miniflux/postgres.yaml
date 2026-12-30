@@ -17,7 +17,7 @@ spec:
         tier: always-on
       containers:
         - name: postgres
-          image: postgres:16-alpine
+          image: postgres:16.16-alpine  # exact patch: a floating tag stays on the node's cached image
           ports:
             - containerPort: 5432
           env:
