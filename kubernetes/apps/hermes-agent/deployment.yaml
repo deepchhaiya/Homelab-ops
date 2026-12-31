@@ -16,6 +16,8 @@ spec:
   template:
     metadata:
       labels: { app: hermes-agent }
+      annotations:
+        kubectl.kubernetes.io/default-container: hermes
     spec:
       serviceAccountName: hermes-agent
       # Hermes has no access to the cluster API.
@@ -68,6 +70,34 @@ spec:
             - { name: seed-skill-email-bank, mountPath: /seed-skill-email-bank }
 
       containers:
+        # Grafana's own MCP server, read only: metrics, logs and alert rules for Hermes (mcp_servers.grafana).
+        # A separate container, so the Grafana token is not in Hermes' environment. It listens on the pod's
+        # loopback only: no Service and no open port. Listed first so that it runs before Hermes looks for it.
+        - name: grafana-mcp
+          image: grafana/mcp-grafana:2.10.0
+          imagePullPolicy: IfNotPresent
+          command: ["/app/mcp-grafana"]
+          args:
+            - --transport=streamable-http
+            - --address=127.0.0.1:8000
+            - --enabled-tools=prometheus,loki,alerting
+            - --disable-write
+            - --usage-stats=disabled
+          env:
+            - { name: GRAFANA_URL, value: "https://grafana.dkghar.duckdns.org" }
+            # Token of a service account with the role Viewer.
+            - { name: GRAFANA_SERVICE_ACCOUNT_TOKEN, valueFrom: { secretKeyRef: { name: hermes-credentials, key: GRAFANA_TOKEN, optional: true } } }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+            seccompProfile: { type: RuntimeDefault }
+          resources:
+            requests: { cpu: "20m",  memory: "64Mi" }
+            limits:   { cpu: "500m", memory: "256Mi" }
+
         # ───────────────────────────────────────────────────────────────────
         # Hermes Agent gateway — single container, OpenAI-compatible API
         # exposed on :8642 for Open WebUI / other clients to connect to.

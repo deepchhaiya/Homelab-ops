@@ -2,8 +2,8 @@
 
 [Hermes Agent](https://hermes-agent.nousresearch.com/) (Nous Research) — an agent that runs as a single K8s pod on the Evo-X2 worker. Exposes an **OpenAI-compatible HTTP API** on port 8642 so Open WebUI (and anything else that speaks OpenAI's API) can talk to it.
 
-It searches the web, answers email questions, remembers things, reads and adds to Obsidian notes and controls Home Assistant. It has **no homelab credentials**: no SSH key, no
-cluster access, and no Proxmox, backup or monitoring logins. See [Network limits](#network-limits).
+It searches the web, answers email questions, remembers things, reads and adds to Obsidian notes and controls Home Assistant. It can **read Grafana**
+and nothing else in the homelab: no SSH key, no cluster access, and no Proxmox or backup logins. See [Network limits](#network-limits).
 
 ## What's in here
 
@@ -80,6 +80,14 @@ or the next 7 days). In Home Assistant:
 4. Put a token of a user without admin rights in `HASS_TOKEN` and restart the pod.
 
 Tools are read at the start of the pod, so do 1 to 3 first.
+
+## Grafana
+
+Hermes reads metrics, logs and alert rules through Grafana's own [MCP server](https://github.com/grafana/mcp-grafana), which runs as a second
+container in the same pod (`mcp_servers.grafana`). Proxmox sends its VM and container status to the same metrics, so it needs no login of its own.
+
+- Read only: write tools are switched off in the server (`--disable-write`). Give the service account the role **Viewer** as well.
+- The token (`GRAFANA_TOKEN`) goes to that container only, not to Hermes. The server listens on `127.0.0.1` inside the pod.
 
 ## Web search
 
