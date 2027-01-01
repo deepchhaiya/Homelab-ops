@@ -49,6 +49,33 @@ live copy differ by design.
 Note `configuration.yaml` does `frontend: themes: !include_dir_merge_named themes`,
 so a restored config needs a `themes/` directory to exist (it may be empty).
 
+## Voice (speech to text and back)
+
+Two official containers in `../docker-compose.yml`, CPU only, no cloud:
+
+| Container | Job | Address for Home Assistant |
+|---|---|---|
+| `whisper` | speech to text | `127.0.0.1`, port `10300` |
+| `piper` | text to speech | `127.0.0.1`, port `10200` |
+
+The Wyoming protocol they speak has no encryption and no login. Both therefore listen on `127.0.0.1` only. Do not open these ports on the LAN.
+
+**Engine:** without `--model`, the image uses Fluid Speech Pro for English (0.85 GB download, about 1 GB memory). Its authors measured 2.0 % wrong words on
+short commands and 0.33 s for a 3 s command on a Raspberry Pi 5. Whisper Large V3 Turbo is one commented line away in the compose file. It needs more CPU time and
+memory, but can be given the names of devices with `--initial-prompt`. Not measured on this host yet.
+
+**First start**
+
+1. On the Proxmox host: `pct set 203 --memory 6144` (works while it runs). The container had 1.8 GB free at its lowest before this.
+2. In CT 203: `cd /root/Homelab-ops && git pull`, then in `infrastructure/home-ops-lxc`: `docker compose up -d whisper piper`. Only these two start.
+3. `docker compose ps whisper piper` shows `healthy` once the models are downloaded, about 1 GB in total.
+4. Home Assistant: Settings > Devices & services > Add integration > Wyoming Protocol, once per row of the table above.
+5. Settings > Voice assistants > Add assistant: conversation agent Home Assistant, speech to text and text to speech from step 4.
+
+A voice assistant can switch everything on the Expose page. Keep garage doors and locks off that list: "turn on" opens a garage door.
+
+**Way back:** delete the two Wyoming integrations, `docker compose rm -sf whisper piper`, remove `/var/lib/wyoming-whisper` and `/var/lib/wyoming-piper`.
+
 ## Restore outline
 
 1. Recreate the container per `infrastructure/home-ops-lxc/docker-compose.yml`.
