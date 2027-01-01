@@ -57,6 +57,42 @@ services:
       - TZ=America/Chicago
     restart: unless-stopped
 
+  # Voice for Home Assistant: speech to text (whisper) and text to speech (piper), both on the CPU.
+  # Wyoming has no encryption or login, so both listen on 127.0.0.1 only; Home Assistant reaches them
+  # there because it uses the host network. Setup and engine choice: homeassistant/README.md.
+  whisper:
+    image: rhasspy/wyoming-whisper:3.13.0
+    container_name: whisper
+    labels:
+      - wud.tag.include=^\d+\.\d+\.\d+$$
+    # No --model: the image picks its own engine for English. Whisper Large V3 Turbo instead:
+    # command: ["--language", "en", "--stt-library", "faster-whisper", "--model", "large-v3-turbo", "--compute-type", "int8"]
+    command: ["--language", "en"]
+    volumes:
+      - /var/lib/wyoming-whisper:/data  # models, downloaded on the first start
+    ports:
+      - "127.0.0.1:10300:10300"
+    environment:
+      - TZ=America/Chicago
+    mem_limit: 3g
+    restart: unless-stopped
+
+  piper:
+    image: rhasspy/wyoming-piper:2.5.7
+    container_name: piper
+    # Plain X.Y.Z only: the -omnivoice images are a different, much heavier engine.
+    labels:
+      - wud.tag.include=^\d+\.\d+\.\d+$$
+    command: ["--voice", "en_US-lessac-medium"]
+    volumes:
+      - /var/lib/wyoming-piper:/data
+    ports:
+      - "127.0.0.1:10200:10200"
+    environment:
+      - TZ=America/Chicago
+    mem_limit: 1g
+    restart: unless-stopped
+
   gotify:
     image: gotify/server:3.2.0
     container_name: gotify
