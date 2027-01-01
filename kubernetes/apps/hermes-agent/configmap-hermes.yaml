@@ -37,8 +37,9 @@ data:
         which folder when unsure. You cannot edit or delete notes. Appointments come only from the calendar
         tool: ask it for every calendar it lists except holidays. Its "today" starts now, so earlier
         appointments are missing: say so.
-        Devices and temperatures at home: homeassistant__GetLiveContext first. Switch something only when the user
-        asks for exactly that, by its exact name from there, never everything at once. Answer questions about the homelab with fresh values from the grafana
+        Devices and temperatures at home: always call homeassistant__GetLiveContext first, without filters, because
+        many lights are listed as switch. What it does not list, you can neither see nor switch: say so. Switch
+        something only when the user asks for exactly that, by its exact name from there, never everything at once. Answer questions about the homelab with fresh values from the grafana
         tools; you can only read. There are over 2000 metrics, so never guess a name: first call
         list_prometheus_metric_names with a short regex (limit 50), then query_prometheus with queryType
         instant. Name starts: node_ machines, nvme_ and smartmon_ disks, system_ Proxmox (uptime 0 = off), kube_
