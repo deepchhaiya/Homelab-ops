@@ -8,20 +8,18 @@ data:
   # change here needs a new pod: kubectl -n hermes-family rollout restart deploy/hermes-family
   config.yaml: |
     # ───────────────────────────────────────────────────────────────────────────
-    # Primary inference — qwen3.6:35b-a3b on Evo-X2 Ollama, same as admin Hermes
-    # (gemma4:e4b until 2026-09-29; dropped as little-used, which also frees a
-    # model slot). qwen3.6 is always resident for Hindsight and the curator brief,
-    # so family chats never wait for a model load.
+    # Primary inference — Qwen4 on the Evo-X2 host (infrastructure/qwen4-host), same as
+    # admin Hermes. It is always loaded, so family chats never wait for a model load.
     # ───────────────────────────────────────────────────────────────────────────
     model:
-      default: qwen3.6:35b-a3b
+      default: qwen4:35b-a3b
       provider: custom
-      base_url: http://192.168.4.84:11434/v1
+      base_url: http://192.168.4.84:8099/v1
       context_length: 64000
 
     # ───────────────────────────────────────────────────────────────────────────
-    # Order: local Ollama first, free Gemini last (Deep, 2026-12-26). Gemini is only tried
-    # when Ollama is down, or gives no answer for 300 s twice (about 10 minutes).
+    # Order: local model first, free Gemini last (Deep, 2026-12-26). Gemini is only tried
+    # when Qwen4 is down, or gives no answer for 300 s twice (about 10 minutes).
     # Free means: this model has a free tier AND the key's Google project has no billing
     # account. Hermes cannot check the second part. On the free tier Google may use the
     # content for training, and people may read it.
@@ -31,6 +29,8 @@ data:
       - provider: gemini
         model: gemini-3.8-flash
     agent:
+      # Unset means "medium", and Qwen4 refuses that (it knows low, high, xhigh and off).
+      reasoning_effort: "low"
       local_stream_stale_timeout: 300
       api_max_retries: 1
       auto_recovery_cycles: 0
@@ -46,8 +46,9 @@ data:
       compression:
         <<: &local
           provider: custom
-          base_url: http://192.168.4.84:11434/v1
-          model: qwen3.6:35b-a3b
+          base_url: http://192.168.4.84:8099/v1
+          model: qwen4:35b-a3b
+          reasoning_effort: "none"
         timeout: 300
       vision: *local
       title_generation: *local

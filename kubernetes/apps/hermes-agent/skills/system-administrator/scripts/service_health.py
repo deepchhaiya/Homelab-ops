@@ -14,6 +14,7 @@ SERVICES = {
     # Phase 22a — Ollama on Evo-X2 host
     "ollama":        ("http://192.168.4.84:11434/api/version",                "version"),
     "ollama-models": ("http://192.168.4.84:11434/api/ps",                     "models[*].name"),
+    "qwen4":         ("http://192.168.4.84:8099/health",                      "status"),
     # Hindsight — self-hosted agent memory (replaced mem0), in-cluster
     "hindsight":     ("http://hindsight.hindsight.svc.cluster.local:8888/health", "status"),
     # Observability — CT405 on Evo-X2

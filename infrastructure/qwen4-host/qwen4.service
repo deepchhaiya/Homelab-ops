@@ -1,0 +1,34 @@
+# /etc/systemd/system/qwen4.service on the Evo-X2 host. Setup, test and way back: README.md next to this file.
+[Unit]
+Description=Qwen4-35B-A3B (llama.cpp, Vulkan)
+Wants=network-online.target
+After=network-online.target nftables.service
+# First in line for GPU memory at boot; Ollama then sees what is left.
+Before=ollama.service
+
+[Service]
+Type=exec
+DynamicUser=yes
+SupplementaryGroups=render video
+Environment=LD_LIBRARY_PATH=/opt/qwen4/llama:/opt/qwen4/mesa/usr/lib/x86_64-linux-gnu
+Environment=VK_DRIVER_FILES=/opt/qwen4/radeon.json
+# LAN only through nftables (ollama.conf), like Ollama. --no-slots: that page would show other people's prompts.
+# 131072: Hindsight's largest calls are about 48k tokens in plus 16k out, too close to 65536.
+# One slot, as Ollama did for this model family. --cache-ram keeps earlier prompts in normal memory, so a
+# Hindsight job between two chats does not make Hermes read its long prompt again.
+ExecStart=/opt/qwen4/llama/llama-server --host 0.0.0.0 --port 8099 --alias qwen4:35b-a3b --offline --no-ui --no-slots --jinja \
+  -m /opt/qwen4/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf --mmproj /opt/qwen4/mmproj-F16.gguf \
+  -ngl 999 -fa on -c 131072 -np 1 --cache-ram 4096 \
+  --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --spec-type draft-mtp --spec-draft-n-max 2 \
+  --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0
+Restart=on-failure
+RestartSec=15
+# If the host runs out of memory, this goes before the VMs.
+OOMScoreAdjust=800
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

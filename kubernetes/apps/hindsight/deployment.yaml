@@ -1,6 +1,6 @@
 # Hindsight — self-hosted agent memory (native MCP + web UI). Replaces mem0.
 # All-in-one image: API+MCP (8888) + control-plane UI (9999) + embedded postgres.
-# LLM (retain/graph extraction) offloaded to the .84 Ollama (qwen3.6:35b-a3b);
+# LLM calls go to the Evo-X2 host: Qwen4 (retain, reflect) and Ollama's 4B (consolidation);
 # embeddings (bge-small 384-d) + reranker (ms-marco-MiniLM) run locally in-pod.
 # Pinned to the evo-x2 ai-worker (amd64, co-located with .84 Ollama).
 apiVersion: apps/v1
@@ -75,15 +75,18 @@ spec:
             # Modelfile (largest retain/consolidation prompt seen: 17.7k tokens). At 65,536
             # the 4B loaded at 24.2 GB. See infrastructure/ollama-host/README.md.
             # --- LLM: reflect + mental-model refresh (refresh falls back to these) ---
+            # Since 2026-12-31 reflect and retain use Qwen4 on llama.cpp (infrastructure/qwen4-host).
+            # Notes about qwen3.6 and Ollama's native path below tell how the limits were found.
+            # "openai" is Hindsight's name for any OpenAI-style server; nothing leaves the LAN.
             # Reflect is a tool-calling agent loop; qwen3:4b-instruct emits garbled
             # tool calls (ReflectToolCallError), so every reflect/mental model failed.
             # qwen3.6:35b-a3b makes clean tool calls and is already resident for the
             # curator brief. reasoning_effort "none" = Ollama think:false over /v1
             # (0 reasoning tokens, ~12s/call when the host is idle).
-            - { name: HINDSIGHT_API_REFLECT_LLM_PROVIDER,         value: "ollama" }
-            - { name: HINDSIGHT_API_REFLECT_LLM_MODEL,            value: "qwen3.6:35b-a3b" }
-            - { name: HINDSIGHT_API_REFLECT_LLM_BASE_URL,         value: "http://192.168.4.84:11434" }
-            - { name: HINDSIGHT_API_REFLECT_LLM_API_KEY,          value: "ollama-unused" }
+            - { name: HINDSIGHT_API_REFLECT_LLM_PROVIDER,         value: "openai" }
+            - { name: HINDSIGHT_API_REFLECT_LLM_MODEL,            value: "qwen4:35b-a3b" }
+            - { name: HINDSIGHT_API_REFLECT_LLM_BASE_URL,         value: "http://192.168.4.84:8099/v1" }
+            - { name: HINDSIGHT_API_REFLECT_LLM_API_KEY,          value: "unused" }
             - { name: HINDSIGHT_API_REFLECT_LLM_REASONING_EFFORT, value: "none" }
             - { name: HINDSIGHT_API_REFLECT_LLM_MAX_CONCURRENT,   value: "1" }
             # Per call. A split-synthesis map call on a ~47k-token chunk: ~65s prefill +
@@ -117,7 +120,7 @@ spec:
             # rounds ignore them. Qwen3 non-thinking recommendation: 0.7 / 0.8 / 20.
             # Penalties deliberately untouched (Modelfile presence_penalty 1.5 still applies).
             - name: HINDSIGHT_API_REFLECT_LLM_EXTRA_BODY
-              value: '{"options":{"temperature":0.7,"top_p":0.8,"top_k":20}}'
+              value: '{"temperature":0.7,"top_p":0.8,"top_k":20}'
             # --- LLM: retain-time fact extraction (2026-10-25) ---
             # qwen3:4b-instruct broke on the ~2.7k-token extraction prompt plus the
             # grammar-locked schema. At the global temperature 0.1 it looped: a 23k-token
@@ -128,10 +131,11 @@ spec:
             # consolidated fact in 6s. The old objection to the 35B (thinking output
             # broke the JSON) no longer applies: Hindsight's native Ollama path sends
             # think:false. It's already resident for reflect and the curator brief.
-            - { name: HINDSIGHT_API_RETAIN_LLM_PROVIDER,       value: "ollama" }
-            - { name: HINDSIGHT_API_RETAIN_LLM_MODEL,          value: "qwen3.6:35b-a3b" }
-            - { name: HINDSIGHT_API_RETAIN_LLM_BASE_URL,       value: "http://192.168.4.84:11434" }
-            - { name: HINDSIGHT_API_RETAIN_LLM_API_KEY,        value: "ollama-unused" }
+            - { name: HINDSIGHT_API_RETAIN_LLM_PROVIDER,       value: "openai" }
+            - { name: HINDSIGHT_API_RETAIN_LLM_MODEL,          value: "qwen4:35b-a3b" }
+            - { name: HINDSIGHT_API_RETAIN_LLM_BASE_URL,       value: "http://192.168.4.84:8099/v1" }
+            - { name: HINDSIGHT_API_RETAIN_LLM_API_KEY,        value: "unused" }
+            - { name: HINDSIGHT_API_RETAIN_LLM_REASONING_EFFORT, value: "none" }
             # Retain shares the 35B with reflect, the curator and Hermes, and the 35B answers one request at a
             # time: Ollama forces one slot for this model family, so OLLAMA_NUM_PARALLEL=2 only helps the 4B.
             - { name: HINDSIGHT_API_RETAIN_LLM_MAX_CONCURRENT, value: "1" }
@@ -139,7 +143,7 @@ spec:
             # options on the native path, so it beats the global temperature 0.1
             # (Qwen: greedy decoding causes endless repetition).
             - name: HINDSIGHT_API_RETAIN_LLM_EXTRA_BODY
-              value: '{"options":{"temperature":0.7,"top_p":0.8,"top_k":20}}'
+              value: '{"temperature":0.7,"top_p":0.8,"top_k":20}'
             # Output cap (default 64000, more than the whole context). A one-chunk retain
             # needs a few hundred tokens, so 8192 leaves headroom while making a runaway
             # fail in ~3 min instead of holding Ollama until the timeout.
