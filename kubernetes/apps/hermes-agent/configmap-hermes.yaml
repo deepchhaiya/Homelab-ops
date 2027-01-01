@@ -9,12 +9,13 @@ data:
   # /model switches made inside Hermes are lost at that point.
   config.yaml: |
     # ───────────────────────────────────────────────────────────────────────────
-    # Primary inference — local Ollama on Evo-X2 host (Phase 22a)
+    # Primary inference — Qwen4 on the Evo-X2 host, its own llama.cpp service
+    # (infrastructure/qwen4-host; qwen3.6 on Ollama until 2026-12-31)
     # ───────────────────────────────────────────────────────────────────────────
     model:
-      default: qwen3.6:35b-a3b
+      default: qwen4:35b-a3b
       provider: custom
-      base_url: http://192.168.4.84:11434/v1
+      base_url: http://192.168.4.84:8099/v1
       context_length: 64000
 
     # ───────────────────────────────────────────────────────────────────────────
@@ -25,7 +26,8 @@ data:
     fallback_providers: []
     agent:
       # No thinking before an answer: it cost about 6 s per question. A client can still ask for it per
-      # request (model_options.reasoning). Unset means "medium", not off.
+      # request (model_options.reasoning), but only low, high or xhigh: Qwen4 refuses "medium", which is
+      # also what an unset value means.
       reasoning_effort: "none"
       # Added to every system prompt (about 350 tokens), so keep it short.
       environment_hint: >-
@@ -74,14 +76,14 @@ data:
     # that has a key in this pod, Gemini included.
     # Compression shortens long chats (above about 48k tokens here); the smaller local models
     # have too little context for it.
-    # Ollama works on one request at a time and keeps one prompt cached, so a side task between two
+    # The server works on one request at a time, so a side task between two
     # messages makes the next answer slow. The two that ran after ordinary chats are off.
     auxiliary:
       compression:
         <<: &local
           provider: custom
-          base_url: http://192.168.4.84:11434/v1
-          model: qwen3.6:35b-a3b
+          base_url: http://192.168.4.84:8099/v1
+          model: qwen4:35b-a3b
           reasoning_effort: "none"
         timeout: 300
       vision: *local
