@@ -81,6 +81,14 @@ or the next 7 days). In Home Assistant:
 
 Tools are read at the start of the pod, so do 1 to 3 first.
 
+## Home Assistant devices
+
+The same connection reads and switches devices: `homeassistant__GetLiveContext`, `intent__HassTurnOn`, `intent__HassTurnOff`, `light__HassLightSet`.
+
+- It reaches only what is exposed under Settings → Voice assistants → Expose. **Turning on a cover opens it**, and covers and switches can be exposed
+  by default, so first take out garage doors, locks, the alarm, and plugs or fans that servers depend on.
+- That list guards against mistakes. It is not a security boundary: the token itself can control more, and Hermes' terminal can read it.
+
 ## Grafana
 
 Hermes reads metrics, logs and alert rules through Grafana's own [MCP server](https://github.com/grafana/mcp-grafana), which runs as a second
