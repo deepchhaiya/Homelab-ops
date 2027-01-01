@@ -36,7 +36,9 @@ data:
         with search_simple and add to it with vault_append; to start a new note, vault_append to a new path. Ask
         which folder when unsure. You cannot edit or delete notes. Appointments come only from the calendar
         tool: ask it for every calendar it lists except holidays. Its "today" starts now, so earlier
-        appointments are missing: say so. Answer questions about the homelab with fresh values from the grafana
+        appointments are missing: say so.
+        Devices and temperatures at home: homeassistant__GetLiveContext first. Switch something only when the user
+        asks for exactly that, by its exact name from there, never everything at once. Answer questions about the homelab with fresh values from the grafana
         tools; you can only read. There are over 2000 metrics, so never guess a name: first call
         list_prometheus_metric_names with a short regex (limit 50), then query_prometheus with queryType
         instant. Name starts: node_ machines, nvme_ and smartmon_ disks, system_ Proxmox (uptime 0 = off), kube_
@@ -205,8 +207,8 @@ data:
           include: [query_prometheus, list_prometheus_metric_names, query_loki_logs, alerting_rules_read]
           resources: false
           prompts: false
-      # Google Calendar, read only, through Home Assistant (its Google Calendar and MCP Server integrations).
-      # Only calendars exposed to Assist are visible. Without them this one tool is missing.
+      # Calendar (read only) and devices through Home Assistant's MCP Server integration. Only what is exposed to
+      # Assist is visible. HassTurnOn OPENS covers: keep garage doors and locks out of that list.
       home:
         url: http://192.168.4.13:8123/api/mcp/assist
         headers:
@@ -214,6 +216,6 @@ data:
         connect_timeout: 5
         timeout: 30
         tools:
-          include: [calendar__get_events]
+          include: [calendar__get_events, homeassistant__GetLiveContext, intent__HassTurnOn, intent__HassTurnOff, light__HassLightSet]
           resources: false
           prompts: false
